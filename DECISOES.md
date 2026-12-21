@@ -66,6 +66,15 @@
 ### ADR-006: Preservação do Repositório e Organização Local
 - **Decisão:** O diretório pai (`...\Revisar`) contém arquivos de outro contexto (consultas SQL, CSVs e `ssms-android`). Para preservá-los intactos, o projeto **Napkin Note** foi inicializado em subdiretório isolado `napkin-note/` com repositório Git próprio (`main`).
 
+### ADR-007: Três Tipos de Laços, Exclusividade 1:1 do Romance, Limite de 3 Candidatos e Gamificação "Regar a Plantinha"
+- **Status:** Aprovada pelo proprietário em 2026-12-20 (implementada no domínio/backend; modo Romance segue controlado por feature flag de servidor `DATING_MODE_ENABLED` até gates jurídicos/etários de produção).
+- **Regras vinculantes:**
+  1. **Laço Casual (`CASUAL`):** temporário, múltiplos permitidos; nasce no Círculo (proximidade física + reciprocidade + aceite mútuo). Ciclo de maturação: `7 dias` → renovação `+7 dias` → até `3 renovações de +15 dias` (`7d + 7d + 15d + 15d + 15d`), após o qual o par decide mutuamente firmar **Laço de Amizade** ou **Laço de Romance**.
+  2. **Laço de Amizade (`FRIENDSHIP`):** múltiplos permitidos, renovação gentil a cada `30 dias`; **proibido trocar mensagens de conteúdo romântico**.
+  3. **Laço de Romance (`ROMANCE` — namoro, noivado ou casamento):** **estritamente exclusivo (1:1)** por usuário. Ao ser firmado, cancela automaticamente quaisquer flertes pendentes dos dois com terceiros e **bloqueia toda e qualquer tentativa de terceiros enviarem mensagens de cunho romântico** a qualquer uma das duas pessoas (no Círculo ou em outros laços). Renovação a cada `30 dias` acompanhada de sugestões da Napkin Note para celebrar o relacionamento.
+  4. **Flerte / Candidatos a Laço de Romance:** limite máximo de **3 contatos ativos em flerte** por usuário (somente sem Laço de Romance ativo). A sinalização discreta (`1`, `2` ou `3` candidatos — sem expor conteúdo nem identidades) aparece **exclusivamente em Laços Casuais entre usuários que estão flertando mutuamente**, antes da concretização de um Laço de Romance.
+  5. **Gamificação "Regar a Plantinha do Relacionamento":** privada ao par e ao progresso pessoal (sem rankings públicos, sem curtidas públicas e sem qualquer vínculo com reflexões cristãs). Estágios: `SEMENTE` → `BROTO` → `FLOR` → `FRUTO`. Fortalece com recadinhos gentis (com teto diário anti-spam), conteúdo positivo (gratidão, encorajamento, celebração), reciprocidade e reconhecimento privado positivo de quem recebe; enfraquece gradualmente em vitalidade quando há ausência de recadinhos mútuos.
+
 ---
 
 ## 3. Decisões Pendentes de Confirmação do Proprietário (Gates antes de Produção)

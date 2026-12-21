@@ -10,12 +10,27 @@ export type ModerationReasonCode =
   | 'THREAT_OR_HARASSMENT'
   | 'RELIGIOUS_PRESSURE'
   | 'PERSONAL_DATA_EXPOSURE'
+  | 'ROMANTIC_CONTENT_NOT_ALLOWED_IN_FRIENDSHIP'
+  | 'RECIPIENT_IN_EXCLUSIVE_ROMANCE_BOND'
   | 'MODERATION_UNAVAILABLE_QUARANTINE';
+
+export type PositiveContentKind =
+  | 'GRATITUDE'
+  | 'ENCOURAGEMENT'
+  | 'CELEBRATION'
+  | 'CARE'
+  | 'NEUTRAL';
+
+export interface ModerationContext {
+  disallowRomanticContent?: boolean;
+  romanticRestrictionContext?: 'FRIENDSHIP_BOND' | 'EXCLUSIVE_ROMANCE_PROTECTION';
+}
 
 export interface ModerationResult {
   decision: ModerationDecision;
   normalizedText: string;
   graphemeCount: number;
+  positiveContentKind: PositiveContentKind;
   reasonCode?: ModerationReasonCode;
   privateMessage?: string;
   gentleSuggestion?: string;
@@ -25,7 +40,12 @@ export interface ModerationResult {
 
 export interface ModerationProviderPort {
   readonly adapterName: string;
-  moderateNote(input: { text: string; locale: Locale; maxGraphemes: number }): Promise<ModerationResult>;
+  moderateNote(input: {
+    text: string;
+    locale: Locale;
+    maxGraphemes: number;
+    context?: ModerationContext;
+  }): Promise<ModerationResult>;
 }
 
 const segmenterCache = new Map<Locale, Intl.Segmenter>();
@@ -73,10 +93,7 @@ function foldForInspection(text: string): string {
 }
 
 function buildInspectionVariants(folded: string): string[] {
-  // 1. Texto normalizado preservando espaços
-  // 2. Remove pontuação intercalada dentro de palavras (ex.: "f.u.c.k.i.n.g" -> "fucking", "b.u.r.r.a" -> "burra")
   const punctuationCollapsed = folded.replace(/[._*-]+/g, '');
-  // 3. Agrupa sequências de 3+ letras isoladas separadas por espaço (ex.: "i d i o t a" -> "idiota")
   const spacedLettersCollapsed = punctuationCollapsed.replace(
     /\b(?:[a-z]\s+){2,}[a-z]\b/g,
     (match) => match.replace(/\s+/g, ''),
@@ -141,6 +158,36 @@ const POLICY_RULES: RulePattern[] = [
   },
 ];
 
+/**
+ * Padrões de conteúdo / investida romântica bloqueados em Laços de Amizade
+ * ou direcionados por terceiros a quem já possui um Laço de Romance exclusivo (1:1).
+ */
+const ROMANTIC_CONTENT_PATTERNS: RegExp[] = [
+  /\b(quero namorar voce|quer namorar comigo|estou apaixonad[ao] por voce|me apaixonei por voce|beija[r]? voce|me da um beijo|encontro romantico|jantar romantico|flertar com voce|te amo como amor|meu amor|minha paixao|casa comigo|fica comigo romanticamente)\b/i,
+  /\b(want to date you|be my girlfriend|be my boyfriend|in love with you|fell in love with you|kiss you|kiss me|romantic date|flirt with you|marry me|my sweetheart|romance with you)\b/i,
+];
+
+/**
+ * Classificação de conteúdo positivo para a gamificação saudável "Regar a Plantinha".
+ * Nunca usa informações devocionais/fé para métricas individuais (§2).
+ */
+export function classifyPositiveCareContent(normalizedText: string): PositiveContentKind {
+  const folded = foldForInspection(normalizedText);
+  if (/\b(celebrar|comemorar|aniversario|mes juntos|feliz mes|celebrate|anniversary|proud of you|parabens)\b/i.test(folded)) {
+    return 'CELEBRATION';
+  }
+  if (/\b(obrigad[ao]|gratidao|grato|grata|agradeco|thank you|thanks|grateful|appreciate)\b/i.test(folded)) {
+    return 'GRATITUDE';
+  }
+  if (/\b(forca|torcendo por voce|voce consegue|coragem|estou com voce|rooting for you|you got this|encouraging|keep going)\b/i.test(folded)) {
+    return 'ENCOURAGEMENT';
+  }
+  if (/\b(como voce esta|como foi seu dia|lembrei de voce|saudade|bom dia|boa tarde|espero que esteja bem|thinking of you|how was your day|hope you are well)\b/i.test(folded)) {
+    return 'CARE';
+  }
+  return 'NEUTRAL';
+}
+
 const FEEDBACK_COPY: Record<
   Locale,
   Record<ModerationReasonCode, { privateMessage: string; gentleSuggestion: string }>
@@ -173,6 +220,14 @@ const FEEDBACK_COPY: Record<
     RELIGIOUS_PRESSURE: {
       privateMessage: 'Este recado não foi enviado. Acolhemos pessoas de qualquer crença, sem pressão religiosa.',
       gentleSuggestion: 'Se quiser oferecer uma oração, pergunte antes com carinho e acolha qualquer resposta.',
+    },
+    ROMANTIC_CONTENT_NOT_ALLOWED_IN_FRIENDSHIP: {
+      privateMessage: 'Este recado não foi enviado. Em um Laço de Amizade não são permitidas mensagens de cunho romântico.',
+      gentleSuggestion: 'Cultive esta amizade com respeito: compartilhe uma novidade, gratidão ou pergunta amigável.',
+    },
+    RECIPIENT_IN_EXCLUSIVE_ROMANCE_BOND: {
+      privateMessage: 'Este recado não foi enviado. Mensagens de cunho romântico não estão disponíveis para este contato.',
+      gentleSuggestion: 'Você ainda pode enviar uma mensagem gentil e estritamente amigável.',
     },
     MODERATION_UNAVAILABLE_QUARANTINE: {
       privateMessage: 'A revisão de segurança está temporariamente indisponível. O recado permanece retido neste aparelho.',
@@ -208,6 +263,14 @@ const FEEDBACK_COPY: Record<
       privateMessage: 'This note was not sent. People of all beliefs are welcome here without religious pressure.',
       gentleSuggestion: 'If you want to pray for someone, ask gently first and welcome any answer.',
     },
+    ROMANTIC_CONTENT_NOT_ALLOWED_IN_FRIENDSHIP: {
+      privateMessage: 'This note was not sent. Romantic messages are not allowed inside a Friendship Bond.',
+      gentleSuggestion: 'Nurture this friendship kindly with encouragement, gratitude, or a friendly question.',
+    },
+    RECIPIENT_IN_EXCLUSIVE_ROMANCE_BOND: {
+      privateMessage: 'This note was not sent. Romantic messages are not available for this contact.',
+      gentleSuggestion: 'You can still send a kind, strictly friendly note.',
+    },
     MODERATION_UNAVAILABLE_QUARANTINE: {
       privateMessage: 'Safety review is temporarily unavailable. Your note stays on your device and was not sent.',
       gentleSuggestion: 'Please wait a moment and try again while the circle is still open.',
@@ -227,8 +290,8 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
     text: string;
     locale: Locale;
     maxGraphemes: number;
+    context?: ModerationContext;
   }): Promise<ModerationResult> {
-    // Normaliza Unicode NFC e remove caracteres invisíveis de controle (exceto quebra de linha simples)
     const normalizedText = input.text
       .normalize('NFC')
       .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200D\uFEFF]/g, '')
@@ -236,13 +299,13 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
 
     const graphemeCount = countGraphemes(normalizedText, input.locale);
 
-    // Política fail-closed: se serviço de moderação estiver indisponível, nunca aprovar
     if (this.simulateUnavailable) {
       const copy = FEEDBACK_COPY[input.locale].MODERATION_UNAVAILABLE_QUARANTINE;
       return {
         decision: 'HOLD',
         normalizedText,
         graphemeCount,
+        positiveContentKind: 'NEUTRAL',
         reasonCode: 'MODERATION_UNAVAILABLE_QUARANTINE',
         privateMessage: copy.privateMessage,
         gentleSuggestion: copy.gentleSuggestion,
@@ -257,6 +320,7 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
         decision: 'HOLD',
         normalizedText,
         graphemeCount,
+        positiveContentKind: 'NEUTRAL',
         reasonCode: 'EMPTY_OR_TOO_LONG',
         privateMessage: copy.privateMessage,
         gentleSuggestion: copy.gentleSuggestion,
@@ -265,7 +329,6 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
       };
     }
 
-    // 1. Dados sensíveis (CPF/SSN)
     for (const pattern of PERSONAL_DATA_PATTERNS) {
       if (pattern.test(normalizedText)) {
         const copy = FEEDBACK_COPY[input.locale].PERSONAL_DATA_EXPOSURE;
@@ -273,6 +336,7 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
           decision: 'HOLD',
           normalizedText,
           graphemeCount,
+          positiveContentKind: 'NEUTRAL',
           reasonCode: 'PERSONAL_DATA_EXPOSURE',
           privateMessage: copy.privateMessage,
           gentleSuggestion: copy.gentleSuggestion,
@@ -282,7 +346,6 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
       }
     }
 
-    // 2. Links, e-mails, telefones e handles externos (proibidos no piloto)
     for (const pattern of LINK_AND_CONTACT_PATTERNS) {
       if (pattern.test(normalizedText)) {
         const copy = FEEDBACK_COPY[input.locale].EXTERNAL_LINK_OR_CONTACT;
@@ -290,6 +353,7 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
           decision: 'HOLD',
           normalizedText,
           graphemeCount,
+          positiveContentKind: 'NEUTRAL',
           reasonCode: 'EXTERNAL_LINK_OR_CONTACT',
           privateMessage: copy.privateMessage,
           gentleSuggestion: copy.gentleSuggestion,
@@ -299,7 +363,6 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
       }
     }
 
-    // 3. Regras semânticas e detecção de termos disfarçados em PT-BR e EN-US
     const folded = foldForInspection(normalizedText);
     const variants = buildInspectionVariants(folded);
 
@@ -310,6 +373,7 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
           decision: 'HOLD',
           normalizedText,
           graphemeCount,
+          positiveContentKind: 'NEUTRAL',
           reasonCode: rule.reasonCode,
           privateMessage: copy.privateMessage,
           gentleSuggestion: copy.gentleSuggestion,
@@ -319,10 +383,33 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
       }
     }
 
+    // Regra contextual: proibir conteúdo romântico em Laços de Amizade ou contra quem já está em Laço de Romance exclusivo
+    if (input.context?.disallowRomanticContent) {
+      if (ROMANTIC_CONTENT_PATTERNS.some((re) => variants.some((v) => re.test(v)))) {
+        const reasonCode: ModerationReasonCode =
+          input.context.romanticRestrictionContext === 'EXCLUSIVE_ROMANCE_PROTECTION'
+            ? 'RECIPIENT_IN_EXCLUSIVE_ROMANCE_BOND'
+            : 'ROMANTIC_CONTENT_NOT_ALLOWED_IN_FRIENDSHIP';
+        const copy = FEEDBACK_COPY[input.locale][reasonCode];
+        return {
+          decision: 'HOLD',
+          normalizedText,
+          graphemeCount,
+          positiveContentKind: 'NEUTRAL',
+          reasonCode,
+          privateMessage: copy.privateMessage,
+          gentleSuggestion: copy.gentleSuggestion,
+          canRequestHumanReview: true,
+          engine: 'hybrid_local_v1',
+        };
+      }
+    }
+
     return {
       decision: 'ALLOW',
       normalizedText,
       graphemeCount,
+      positiveContentKind: classifyPositiveCareContent(normalizedText),
       canRequestHumanReview: false,
       engine: 'hybrid_local_v1',
     };

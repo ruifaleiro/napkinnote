@@ -253,6 +253,66 @@ paths:
         '201':
           description: Bloqueio registrado
 
+  /v1/bonds/{bondId}/renew:
+    post:
+      tags: [Bonds]
+      summary: Renovar Laço (Casual 7d->7d->15d x3, Amizade 30d ou Romance 30d com sugestão de celebração)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: bondId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Laço renovado e plantinha fortalecida
+
+  /v1/bonds/{bondId}/evolve:
+    post:
+      tags: [Bonds]
+      summary: Evoluir Laço Casual para Amizade ou (após 3 renovações de 15d e flerte mútuo) para Laço de Romance exclusivo 1:1
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: bondId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Laço evoluído mediante consentimento mútuo
+
+  /v1/bonds/{bondId}/flirt:
+    post:
+      tags: [Bonds]
+      summary: Ativar ou encerrar flerte em Laço Casual (limite de 3 candidatos; sinalização 1/2/3 apenas entre quem flerta mutuamente)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: bondId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Estado de flerte atualizado
+
+  /v1/bonds/{bondId}/messages/{messageId}/reaction:
+    post:
+      tags: [Bonds]
+      summary: Registrar reação positiva privada de quem recebeu o recadinho para regar a plantinha do relacionamento
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: bondId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: messageId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Plantinha fortalecida e pontos privados atualizados
+
 components:
   securitySchemes:
     BearerAuth:

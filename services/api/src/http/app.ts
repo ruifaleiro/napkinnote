@@ -105,6 +105,14 @@ export function createNapkinNoteApi(options?: {
 
   let acceptingNewCircleEntries = true;
 
+  const bondsService = new BondsService({
+    storage,
+    moderation,
+    clock,
+    config,
+    audit,
+  });
+
   const circleService = new CircleService({
     storage,
     presence,
@@ -113,14 +121,7 @@ export function createNapkinNoteApi(options?: {
     config,
     signingKeys,
     audit,
-  });
-
-  const bondsService = new BondsService({
-    storage,
-    moderation,
-    clock,
-    config,
-    audit,
+    isAccountInExclusiveRomance: (accountId) => bondsService.isAccountInExclusiveRomance(accountId),
   });
 
   const mediaService = new DetailMediaService({

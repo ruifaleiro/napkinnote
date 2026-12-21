@@ -88,6 +88,7 @@ export class CircleService {
   private readonly config: AppConfig;
   private readonly signingKeys: SigningKeyPair;
   private readonly audit: TamperEvidentAuditLog;
+  private readonly isAccountInExclusiveRomance: (accountId: string) => boolean;
 
   constructor(deps: {
     storage: StoragePort;
@@ -97,6 +98,7 @@ export class CircleService {
     config: AppConfig;
     signingKeys: SigningKeyPair;
     audit: TamperEvidentAuditLog;
+    isAccountInExclusiveRomance?: (accountId: string) => boolean;
   }) {
     this.storage = deps.storage;
     this.presence = deps.presence;
@@ -105,6 +107,7 @@ export class CircleService {
     this.config = deps.config;
     this.signingKeys = deps.signingKeys;
     this.audit = deps.audit;
+    this.isAccountInExclusiveRomance = deps.isAccountInExclusiveRomance ?? (() => false);
   }
 
   getPublicSigningKey(): { keyId: string; algorithm: 'Ed25519'; publicKeyPem: string } {
@@ -334,9 +337,14 @@ export class CircleService {
         continue;
       }
 
-      // Modo namoro somente se flag do servidor estiver ativa E ambos escolheram mutuamente (§2)
+      // Modo namoro somente se flag do servidor estiver ativa, ambos escolheram mutuamente
+      // E nenhum dos dois já possui um Laço de Romance exclusivo ativo (ADR-007)
       const mutualDating =
-        this.config.datingModeEnabled && callerAccount.openToDating && peerAccount.openToDating;
+        this.config.datingModeEnabled &&
+        callerAccount.openToDating &&
+        peerAccount.openToDating &&
+        !this.isAccountInExclusiveRomance(callerAccount.accountId) &&
+        !this.isAccountInExclusiveRomance(peerAccount.accountId);
 
       peers.push({
         sessionId: peerSession.sessionId,
@@ -450,10 +458,27 @@ export class CircleService {
     }
 
     // Triagem de moderação obrigatória no servidor (PT-BR / EN-US, fail-closed)
+    // Blindagem ADR-007: se destinatário ou remetente já possui Laço de Romance exclusivo (1:1),
+    // ou se modo Romance está desligado / não é mútuo, bloquear mensagens de cunho romântico.
+    const eitherInExclusiveRomance =
+      this.isAccountInExclusiveRomance(recipientAccount.accountId) ||
+      this.isAccountInExclusiveRomance(senderAccount.accountId);
+    const mutualRomanceOpen =
+      this.config.datingModeEnabled &&
+      senderAccount.openToDating &&
+      recipientAccount.openToDating &&
+      !eitherInExclusiveRomance;
+
     const moderation = await this.moderation.moderateNote({
       text: input.body,
       locale: input.locale,
       maxGraphemes: this.config.noteMaxGraphemes,
+      context: {
+        disallowRomanticContent: !mutualRomanceOpen,
+        romanticRestrictionContext: eitherInExclusiveRomance
+          ? 'EXCLUSIVE_ROMANCE_PROTECTION'
+          : 'FRIENDSHIP_BOND',
+      },
     });
 
     if (moderation.decision !== 'ALLOW') {

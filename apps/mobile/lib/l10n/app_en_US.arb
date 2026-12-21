@@ -17,5 +17,15 @@
   "deliveredNotReadNotice": "The other phone confirmed Bluetooth delivery. This does not mean they have read it.",
   "blockOrReportAction": "Block or report",
   "devotionalTitle": "A pause for the heart",
-  "devotionalSubtitle": "Optional, private Christian reflection. You can explore it without sharing your beliefs."
+  "devotionalSubtitle": "Optional, private Christian reflection. You can explore it without sharing your beliefs.",
+  "bondTypeCasual": "Casual Bond",
+  "bondTypeFriendship": "Friendship Bond",
+  "bondTypeRomance": "Romance Bond",
+  "romanceCandidatesIndicator": "{count, plural, =1{1 Romance Bond Candidate} other{{count} Romance Bond Candidates}}",
+  "plantStageSeed": "Seed",
+  "plantStageSprout": "Sprout",
+  "plantStageBloom": "Bloom",
+  "plantStageFruit": "Fruit",
+  "plantNeedsWateringHint": "Your little plant misses a kind note.",
+  "romanceCelebrationTitle": "Time to celebrate this Romance Bond!"
 }

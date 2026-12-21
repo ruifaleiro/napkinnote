@@ -17,5 +17,15 @@
   "deliveredNotReadNotice": "O celular confirmou a entrega por Bluetooth. Isso não significa que a pessoa já leu.",
   "blockOrReportAction": "Bloquear ou denunciar",
   "devotionalTitle": "Uma pausa para o coração",
-  "devotionalSubtitle": "Conteúdo cristão opcional e privado. Você pode experimentar sem compartilhar sua crença."
+  "devotionalSubtitle": "Conteúdo cristão opcional e privado. Você pode experimentar sem compartilhar sua crença.",
+  "bondTypeCasual": "Laço Casual",
+  "bondTypeFriendship": "Laço de Amizade",
+  "bondTypeRomance": "Laço de Romance",
+  "romanceCandidatesIndicator": "{count, plural, =1{1 Candidato a Laço de Romance} other{{count} Candidatos a Laço de Romance}}",
+  "plantStageSeed": "Semente",
+  "plantStageSprout": "Broto",
+  "plantStageBloom": "Flor",
+  "plantStageFruit": "Fruto",
+  "plantNeedsWateringHint": "Sua plantinha sente falta de um recadinho gentil.",
+  "romanceCelebrationTitle": "Hora de celebrar este Laço de Romance!"
 }
