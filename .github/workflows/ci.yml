@@ -28,8 +28,11 @@ jobs:
       - name: Validar contratos OpenAPI, SQL e Design Tokens
         run: npm run check:contracts
 
-      - name: Executar testes automatizados (BLE Protocol + API Slice 1)
+      - name: Executar testes automatizados (BLE Protocol + API Slice 1 + Cenários 8.4 + Admin)
         run: npm test
+
+      - name: Avaliar filtro de moderação sintético PT-BR e EN-US
+        run: npm run eval:moderation
 
       - name: Executar demonstração E2E da Fatia 1
         run: npm run demo:slice1

@@ -14,7 +14,8 @@
     "test:ble": "node --experimental-strip-types --test packages/ble-protocol/test/*.test.ts",
     "test:api": "node --experimental-strip-types --test services/api/test/*.test.ts",
     "check:secrets": "node --experimental-strip-types scripts/check-secrets.ts",
-    "check:contracts": "node --experimental-strip-types scripts/check-contracts.ts"
+    "check:contracts": "node --experimental-strip-types scripts/check-contracts.ts",
+    "eval:moderation": "node --experimental-strip-types scripts/eval-moderation.ts"
   },
   "workspaces": [
     "packages/*",

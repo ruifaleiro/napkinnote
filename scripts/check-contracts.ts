@@ -14,6 +14,11 @@ const requiredFiles = [
   'packages/design-tokens/tokens.json',
   'packages/shared-contracts/openapi/napkin-note-v1.yaml',
   'db/migrations/0001_initial_schema.sql',
+  'compliance/matriz.csv',
+  'compliance/PRONTIDAO_BRASIL.md',
+  'compliance/PRONTIDAO_EUA.md',
+  'infra/terraform/modules/regional-stack/main.tf',
+  'infra/terraform/environments/prod/main.tf',
 ];
 
 for (const rel of requiredFiles) {

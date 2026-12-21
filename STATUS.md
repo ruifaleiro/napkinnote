@@ -1,49 +1,43 @@
 # STATUS.md — Continuidade Operacional da Napkin Note
 
 > Última atualização: 2026-12-20
-> Etapa atual: **Etapa 1 concluída** (pronto para avançar para Etapa 2 / frentes independentes da Etapa 3)
-> Lançamento em produção (Brasil e EUA): **BLOQUEADO** (aguardando prova física BLE, jornadas completas, segurança/privacidade independentes, conformidade jurídica e autorização do proprietário)
+> Marcos concluídos: **Etapa 1 concluída** + **Frentes independentes das Etapas 3, 4, 5 e 6 implementadas e testadas localmente**
+> Lançamento em produção (Brasil e todos os mercados EUA): **BLOQUEADO** (ver `compliance/PRONTIDAO_BRASIL.md` e `compliance/PRONTIDAO_EUA.md`)
 
 ---
 
-## 1. Matriz de Status dos Entregáveis
+## 1. Matriz Consolidada de Status dos Entregáveis
 
 Legenda oficial (Prompt Mestre §1): `implementado e testado` | `implementado sem teste` | `simulado` | `pendente` | `bloqueado`
 
 | Componente / Entregável | Status | Evidência / Observação |
 | :--- | :--- | :--- |
-| Inventário de anexos, lacunas e decisões (`DECISOES.md`) | `implementado e testado` | Todos os 6 arquivos do kit lidos integralmente; validado por `npm run check:contracts`. |
-| Ativos oficiais (`Napkin_Note_06.svg`, `Nappi.svg`, `Notty.svg`) | `implementado e testado` | Copiados para `assets/brand/` e `apps/mobile/assets/brand/`. Lacuna registrada: SVGs próprios de Cacau e Mel ainda pendentes. |
-| Design tokens oficiais (`packages/design-tokens/tokens.json`) | `implementado e testado` | Paleta `#623589`, `#38253F`, `#FFFAF4`, Nunito/Caveat, alvo mínimo 48×48 validados automaticamente. |
-| Arquitetura, fluxos de dados e SLOs (`ARQUITETURA.md`) | `implementado e testado` | 2 alternativas comparadas, diagramas Mermaid e tabela de residência de dados. |
-| Modelo de ameaças + OWASP MASVS/ASVS (`MODELO_DE_AMEACAS.md`) | `implementado e testado` | 11 ameaças mapeadas para controles e testes automatizados. |
-| Mapeamento das 32 telas + fluxos ausentes (`MAPEAMENTO_32_TELAS.md`) | `implementado e testado` | 32 telas mapeadas com remoção explícita de dados/botões simulados. |
-| Contrato OpenAPI v1 (`napkin-note-v1.yaml`) | `implementado e testado` | Validado por `npm run check:contracts` e coberto nos testes HTTP reais. |
-| Migration SQL inicial (`db/migrations/0001_initial_schema.sql`) | `implementado sem teste` | Sintaxe/estrutura verificadas; execução contra PostgreSQL real aguarda Docker daemon ativo. |
-| Protocolo BLE criptografado e fragmentação GATT (`packages/ble-protocol`) | `implementado e testado` | Ed25519 + X25519 + HKDF-SHA256 + AES-256-GCM + fragmentação MTU 23B testados em `ble-protocol.test.ts`. |
-| Transporte BLE instrumentado (`SimulatedBleAirAdapter`) | `simulado` | **Claramente separado dos adaptadores reais.** Testa perda de frame, corrupção, replay, bloqueio offline e zero fallback em nuvem. Não substitui prova física. |
-| Backend modular Fatia 1 (`services/api`) + Moderação PT-BR/EN-US + Auditoria sanitizada | `implementado e testado` | Entrada consentida, 18+, célula aproximada, presença TTL/primeiro plano, moderação fail-closed, 1º recado/recusa, bloqueio bidirecional e servidor HTTP testados em `api.slice1.test.ts`. |
-| Armazenamento e presença locais (`InMemoryStorageAdapter`, `InMemoryPresenceAdapter`) | `simulado` | Usados para execução local reproduzível sem Docker; isolados via `StoragePort` e `PresenceStorePort`. |
-| Adaptadores reais PostgreSQL e Redis (`adapters/postgres`, `adapters/redis`) | `implementado sem teste` | Contratos SQL e chaves Redis definidos; aguardam drivers + daemon Docker/Postgres/Redis para teste de integração. |
-| Base mobile Flutter + Tema + l10n PT-BR/EN-US + Canais nativos Swift/Kotlin | `implementado sem teste` | Flutter SDK, Xcode e Android SDK não estão instalados neste host Windows. |
-| Pipeline CI (`.github/workflows/ci.yml`) + verificadores (`check-secrets`, `check-contracts`) | `implementado e testado` | Scripts executados e validados localmente. |
-| **Etapa 2:** Prova Técnica Física BLE (iOS↔iOS, Android↔Android, pares mistos) | `bloqueado` | Bloqueado por ausência de Flutter/Xcode/Android SDK e 2+ aparelhos físicos neste ambiente. Plano detalhado pronto em `docs/ble-poc/PLANO_PROVA_BLE.md`. |
-| **Etapa 3:** Jornadas completas, mídia em quarentena, painel admin, Terraform, observabilidade | `pendente` | Próximo incremento independente que pode prosseguir em paralelo enquanto a prova física BLE é preparada. |
-| **Etapa 4–6:** Matriz de testes completos, custos USD/BRL, `compliance/matriz.csv` BR/EUA e relatórios de prontidão | `pendente` | Sequência planejada no `BACKLOG.md`. |
+| Inventário de anexos, lacunas e decisões (`DECISOES.md`) | `implementado e testado` | Todos os 6 anexos lidos integralmente; lacunas de SVGs Cacau/Mel registradas. |
+| Ativos oficiais (`Napkin_Note_06.svg`, `Nappi.svg`, `Notty.svg`) + Design Tokens WCAG 2.2 AA | `implementado e testado` | Validados automaticamente em `npm run check:contracts`. |
+| Arquitetura, fluxos de dados, modelo de ameaças OWASP e mapeamento das 32 telas | `implementado e testado` | `ARQUITETURA.md`, `MODELO_DE_AMEACAS.md`, `MAPEAMENTO_32_TELAS.md`, `BACKLOG.md`. |
+| OpenAPI v1 (`napkin-note-v1.yaml`) | `implementado e testado` | Validado em `check-contracts.ts` e testes HTTP reais. |
+| Migration SQL inicial (`db/migrations/0001_initial_schema.sql`) + `docker-compose.yml` | `implementado sem teste` | Estrutura verificada; execução contra PostgreSQL/Redis reais aguarda Docker daemon ativo. |
+| Protocolo BLE (Ed25519 + X25519 + HKDF-SHA256 + AES-256-GCM + Fragmentação GATT MTU 23B) | `implementado e testado` | `packages/ble-protocol/test/ble-protocol.test.ts`. |
+| Transporte BLE instrumentado (`SimulatedBleAirAdapter`) | `simulado` | Separado explicitamente dos adaptadores reais; **não substitui** prova física da Etapa 2. |
+| Backend Círculo + Presença TTL + Moderação PT-BR/EN-US fail-closed + Auditoria tamper-evident | `implementado e testado` | `services/api/test/api.slice1.test.ts` + benchmark `scripts/eval-moderation.ts` (40 casos sintéticos). |
+| Backend Laços duradouros (`bondsService.ts`) | `implementado e testado` | Reciprocidade obrigatória, sem histórico temporário, moderação via internet, silenciar/desfazer e tombstones. |
+| Pipeline Foto de Detalhe em Quarentena (`mediaService.ts`) | `implementado e testado` | Remoção binária real de chunks EXIF/tEXt/APP1/COM + rejeição de rosto + acesso temporário assinado revogado pós-bloqueio. Inspetor facial local é `simulado` (sem base biométrica). |
+| Proteção, Denúncias, Recursos sem entrega tardia, DSAR e Restauração Anti-Ressurreição (`safetyAndDsarService.ts`) | `implementado e testado` | Protocolos reais `NN-RPT-*`/`NN-APL-*`, evidência cifrada AES-256-GCM, `PARTIALLY_RETAINED_LEGAL` e tombstones validados em `stage3-4-critical-scenarios.test.ts`. |
+| Painel Administrativo Isolado (`apps/admin`) com MFA TOTP RFC 6238 e RBAC segregado | `implementado e testado` | Segregação `MODERATOR` vs `SPECIALIST_CHILD_SAFETY` vs `AUDITOR` vs `INFRA` + interruptor de suspensão de novas entradas validado em HTTP real. |
+| Base Mobile Flutter + Tema + l10n PT-BR/EN-US + Canais Nativos Swift/Kotlin | `implementado sem teste` | Aguarda Flutter SDK, Xcode e Android Studio para build e implementação das 32+ telas completas. |
+| Infraestrutura Terraform (`infra/terraform/`) dev/staging/prod isolando BR (`sa-east-1`) e EUA (`us-east-1`) | `implementado sem teste` | `terraform`/`tofu` ausente neste host; produção bloqueada por default (`enable_br_prod=false`, `enable_us_prod=false`). |
+| Runbooks, Observabilidade, Orçamento USD/BRL e Matriz de Cenários Críticos 8.4 | `implementado e testado` | `RUNBOOKS_E_OBSERVABILIDADE.md`, `ORCAMENTO_USD_BRL.md`, `MATRIZ_CENARIOS_CRITICOS.md`. |
+| Conformidade BR/EUA (`compliance/matriz.csv`), Minutas PT-BR/EN-US e Relatórios de Prontidão | `implementado e testado` (revisão técnica; **pendente revisão jurídica local**) | Pesquisa atualizada 2026 (ECA Digital 15.211/2025, STF Art. 19 jun/2026, ANPD 15/19, COPPA 2026, TAKE IT DOWN Act 2026, 50 estados + DC, lojas). |
+| **Etapa 2:** Prova Técnica Física BLE em 2+ aparelhos (iOS↔iOS, Android↔Android, mistos) | `bloqueado` | Aguarda hardware físico + Flutter/Xcode/Android SDK. |
+| **Etapa 3 (restante):** 32+ telas Flutter completas + testes reais de acessibilidade/VoiceOver/TalkBack + integração PostgreSQL/Redis reais em `staging` | `pendente` | Aguarda ambiente Flutter/Docker/cloud `staging`. |
 
 ---
 
-## 2. Ambiente Técnico Detectado nesta Sessão
+## 2. Lista de Tarefas que Dependem do Proprietário
 
-- **Disponível e verificado:** Node.js `v22.21.0`, npm `10.9.4`, Python `3.13.7`, Git `2.55.0`.
-- **Ausente ou inativo no host atual:** `flutter`, `dart`, `terraform`/`tofu`, `adb`, `psql`, Docker daemon (CLI presente, serviço não iniciado) e dispositivos móveis físicos iOS/Android.
-
----
-
-## 3. Próximo Incremento Recomendado
-
-1. **Em paralelo à preparação do hardware físico (Etapa 2):**
-   - Evoluir a Etapa 3 no backend e painel: implementar **Laços duradouros** (convite recíproco, aceite mútuo, mensagens via internet sem histórico temporário, desfazer/silenciar), **pipeline de foto de detalhe em quarentena** (remoção de EXIF, validação de formato/dimensão, checagem de rosto/texto), **denúncias e recursos de moderação** com protocolos reais e **solicitações de titulares (DSAR)** + **painel administrativo separado** com MFA/RBAC.
-   - Estruturar **Terraform/OpenTofu** (`infra/terraform/`) isolando `dev`/`staging`/`prod` e regiões BR/EUA sem replicação automática transfronteiriça.
-   - Iniciar a pesquisa oficial atualizada e construir `compliance/matriz.csv` (Brasil + 50 estados/DC EUA).
-2. **Quando houver dispositivos físicos + Flutter/Xcode/Android Studio:** executar a Prova Física BLE (`docs/ble-poc/PLANO_PROVA_BLE.md`) antes de ampliar investimentos em produção.
+1. **Dispositivos físicos e ambiente mobile (Etapa 2):** Disponibilizar ao menos 1 iPhone (iOS 17+) + 1 Android (13+) e ambiente com Flutter/Xcode/Android Studio para executar `docs/ble-poc/PLANO_PROVA_BLE.md`.
+2. **Entidade operadora e governança:** Definir razão social, CNPJ (BR) / EIN (EUA), responsável legal, Encarregado/DPO e canais públicos de suporte/privacidade/NCII.
+3. **Validação jurídica local:** Contratar revisão jurídica no Brasil (ECA Digital, LGPD/ANPD, STF Art. 19) e nos EUA por estado pretendido (COPPA, TAKE IT DOWN Act, NCMEC ESP, ECPA/CIPA, leis estaduais de privacidade e biometria).
+4. **Aprovação de orçamento e fornecedores:** Confirmar nuvem (AWS vs GCP), orçamento (`docs/ops/ORCAMENTO_USD_BRL.md`), provedor de verificação etária 18+, provedor OIDC, revisão de mídia/IA (com DPA proibindo treinamento) e contas Apple Developer / Google Play.
+5. **Ativos visuais faltantes:** Entregar SVGs oficiais de **Cacau** e **Mel** (ou aprovar derivação de paleta das bases Nappi/Notty).
+6. **Equipe de operação e revisão independente:** Nomear equipe de moderação/suporte (incluindo especialista para urgências/menores), aprovar pentest/auditoria independente de segurança e privacidade e emitir autorização explícita antes de provisionar produção ou publicar nas lojas.

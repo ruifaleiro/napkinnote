@@ -72,9 +72,16 @@ function foldForInspection(text: string): string {
   return mapped;
 }
 
-function collapseSeparators(folded: string): string {
-  // Detecta termos disfarçados com pontos, traços ou espaços entre letras isoladas (ex.: "f.u.c.k", "i d i o t a")
-  return folded.replace(/(?<=\b[a-z])[\s._*-]+(?=[a-z]\b)/g, '').replace(/[._*-]+/g, '');
+function buildInspectionVariants(folded: string): string[] {
+  // 1. Texto normalizado preservando espaços
+  // 2. Remove pontuação intercalada dentro de palavras (ex.: "f.u.c.k.i.n.g" -> "fucking", "b.u.r.r.a" -> "burra")
+  const punctuationCollapsed = folded.replace(/[._*-]+/g, '');
+  // 3. Agrupa sequências de 3+ letras isoladas separadas por espaço (ex.: "i d i o t a" -> "idiota")
+  const spacedLettersCollapsed = punctuationCollapsed.replace(
+    /\b(?:[a-z]\s+){2,}[a-z]\b/g,
+    (match) => match.replace(/\s+/g, ''),
+  );
+  return [folded, punctuationCollapsed, spacedLettersCollapsed];
 }
 
 interface RulePattern {
@@ -294,10 +301,10 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
 
     // 3. Regras semânticas e detecção de termos disfarçados em PT-BR e EN-US
     const folded = foldForInspection(normalizedText);
-    const collapsed = collapseSeparators(folded);
+    const variants = buildInspectionVariants(folded);
 
     for (const rule of POLICY_RULES) {
-      if (rule.patterns.some((re) => re.test(folded) || re.test(collapsed))) {
+      if (rule.patterns.some((re) => variants.some((v) => re.test(v)))) {
         const copy = FEEDBACK_COPY[input.locale][rule.reasonCode];
         return {
           decision: 'HOLD',

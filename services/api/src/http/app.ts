@@ -13,19 +13,26 @@ import {
   type Locale,
   type NoteKind,
 } from '../domain/types.ts';
+import { BondsService } from '../modules/bonds/bondsService.ts';
+import { DetailMediaService, LocalDeterministicMediaInspector } from '../modules/media/mediaService.ts';
 import { HybridLocalModerationProvider } from '../modules/moderation/moderationService.ts';
 import { CircleService } from '../modules/presence/circleService.ts';
+import { SafetyAndDsarService } from '../modules/safety/safetyAndDsarService.ts';
 import { SystemClock, type ClockPort, type PresenceStorePort, type StoragePort } from '../ports/repositories.ts';
 
 export interface ApiRuntime {
   server: Server;
   circleService: CircleService;
+  bondsService: BondsService;
+  mediaService: DetailMediaService;
+  safetyService: SafetyAndDsarService;
   storage: StoragePort;
   presence: PresenceStorePort;
   moderation: HybridLocalModerationProvider;
   audit: TamperEvidentAuditLog;
   config: AppConfig;
   signingKeys: SigningKeyPair;
+  setAcceptingNewCircleEntries: (accepting: boolean) => void;
 }
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -96,6 +103,8 @@ export function createNapkinNoteApi(options?: {
   const audit = options?.audit ?? new TamperEvidentAuditLog();
   const isProduction = options?.isProduction ?? false;
 
+  let acceptingNewCircleEntries = true;
+
   const circleService = new CircleService({
     storage,
     presence,
@@ -103,6 +112,27 @@ export function createNapkinNoteApi(options?: {
     clock,
     config,
     signingKeys,
+    audit,
+  });
+
+  const bondsService = new BondsService({
+    storage,
+    moderation,
+    clock,
+    config,
+    audit,
+  });
+
+  const mediaService = new DetailMediaService({
+    storage,
+    inspector: new LocalDeterministicMediaInspector(),
+    clock,
+    audit,
+  });
+
+  const safetyService = new SafetyAndDsarService({
+    storage,
+    clock,
     audit,
   });
 
@@ -136,6 +166,13 @@ export function createNapkinNoteApi(options?: {
       const accountId = extractAuthenticatedAccountId(req, isProduction);
 
       if (method === 'POST' && path === '/v1/circle/sessions') {
+        if (!acceptingNewCircleEntries) {
+          throw new DomainError(
+            503,
+            'CIRCLE_ENTRIES_SUSPENDED',
+            'Novas entradas no Círculo estão temporariamente suspensas por proteção operacional.',
+          );
+        }
         const body = await readJsonBody(req);
         const result = await circleService.startSession({
           accountId,
@@ -249,11 +286,17 @@ export function createNapkinNoteApi(options?: {
   return {
     server,
     circleService,
+    bondsService,
+    mediaService,
+    safetyService,
     storage,
     presence,
     moderation,
     audit,
     config,
     signingKeys,
+    setAcceptingNewCircleEntries: (accepting: boolean) => {
+      acceptingNewCircleEntries = accepting;
+    },
   };
 }
