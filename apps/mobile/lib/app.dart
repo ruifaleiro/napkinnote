@@ -1,0 +1,69 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'core/state/app_controller.dart';
+import 'core/theme/napkin_theme.dart';
+import 'features/bonds/bonds_tab.dart';
+import 'features/circle/circle_tab.dart';
+import 'features/notes/notes_tab.dart';
+import 'features/onboarding/onboarding_screens.dart';
+import 'features/profile/profile_tab.dart';
+
+class NapkinNoteApp extends StatefulWidget {
+  const NapkinNoteApp({super.key, NapkinAppController? controller}) : _controller = controller;
+
+  final NapkinAppController? _controller;
+
+  @override
+  State<NapkinNoteApp> createState() => _NapkinNoteAppState();
+}
+
+class _NapkinNoteAppState extends State<NapkinNoteApp> {
+  late final NapkinAppController _controller = widget._controller ?? NapkinAppController();
+  int _tabIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'Napkin Note',
+          debugShowCheckedModeBanner: false,
+          theme: NapkinTheme.light(preferReadableNoteFont: _controller.preferReadableNoteFont),
+          supportedLocales: const [Locale('pt', 'BR'), Locale('en', 'US')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: _controller.onboardingCompleted
+              ? _buildMainShell()
+              : OnboardingFlow(controller: _controller),
+        );
+      },
+    );
+  }
+
+  Widget _buildMainShell() {
+    final pages = [
+      CircleTab(controller: _controller),
+      NotesTab(controller: _controller),
+      BondsTab(controller: _controller),
+      ProfileTab(controller: _controller),
+    ];
+
+    return Scaffold(
+      body: SafeArea(child: IndexedStack(index: _tabIndex, children: pages)),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tabIndex,
+        onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.radar_outlined), label: 'Círculo'),
+          NavigationDestination(icon: Icon(Icons.mail_outline_rounded), label: 'Recados'),
+          NavigationDestination(icon: Icon(Icons.local_florist_outlined), label: 'Laços'),
+          NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Perfil'),
+        ],
+      ),
+    );
+  }
+}
