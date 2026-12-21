@@ -84,6 +84,15 @@
   2. **Escolha do tipo de recadinho no envio:** todo recadinho declara sua categoria (`FRIENDSHIP` Amizade, `FAMILY` Familiar, `FLIRT` Flerte ou `ROMANCE` Romance). A moderação/IA valida tanto a permissão da categoria no laço quanto a coerência semântica do texto (`CATEGORY_CONTENT_MISMATCH`), impedindo burlas.
   3. **Motor Configurável e Plugável de Regras (`config/business-rules.json` + `BusinessRulesRegistry`):** permite adicionar, alterar, desativar, remover e reverter regras e parâmetros de negócio de forma prática e auditada a qualquer momento, protegendo invariantes de segurança (`safetyInvariant: true`) contra remoção acidental.
 
+### ADR-009: Som Oficial de Notificação ("Fi-fí Alegre")
+- **Status:** Aprovado pelo proprietário em 2026-12-21.
+- **Decisão:** Adotar a variação `capy_fifi_v2_alegre` (0,28s, síntese original livre de direitos autorais) como som oficial `napkin_fifi` nas notificações da Napkin Note:
+  - Android: `apps/mobile/android/app/src/main/res/raw/napkin_fifi.mp3`
+  - iOS: `apps/mobile/ios/Runner/Resources/napkin_fifi.caf` (e `.wav`)
+  - Flutter in-app: `apps/mobile/assets/audio/napkin_fifi.mp3`
+- **Privacidade mantida:** Toda notificação push continua com texto genérico (sem prévia de recado, distância ou menção religiosa).
+- **Pendência menor:** Confirmação do ícone monocromático de notificação entre **N dobrado (Marca 06)** e **Carinha de Capivara**.
+
 ---
 
 ## 3. Decisões Pendentes de Confirmação do Proprietário (Gates antes de Produção)

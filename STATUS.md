@@ -13,7 +13,7 @@ Legenda oficial (Prompt Mestre §1): `implementado e testado` | `implementado se
 | Componente / Entregável | Status | Evidência / Observação |
 | :--- | :--- | :--- |
 | Inventário de anexos, lacunas e decisões (`DECISOES.md`) | `implementado e testado` | Todos os 6 anexos lidos integralmente; lacunas de SVGs Cacau/Mel registradas. |
-| Ativos oficiais (`Napkin_Note_06.svg`, `Nappi.svg`, `Notty.svg`) + Design Tokens WCAG 2.2 AA | `implementado e testado` | Validados automaticamente em `npm run check:contracts`. |
+| Ativos oficiais (`Napkin_Note_06.svg`, `Nappi.svg`, `Notty.svg`) + Design Tokens WCAG 2.2 AA + Som oficial `napkin_fifi` (Fi-fí Alegre) | `implementado e testado` | Validados em `check:contracts`; áudio oficial instalado em Android (`res/raw/`), iOS (`.caf`/`.wav`) e Flutter (`assets/audio/`). Lacunas: SVGs próprios de Cacau/Mel e escolha do ícone de notificação (N dobrado vs. Capivara). |
 | Arquitetura, fluxos de dados, modelo de ameaças OWASP e mapeamento das 32 telas | `implementado e testado` | `ARQUITETURA.md`, `MODELO_DE_AMEACAS.md`, `MAPEAMENTO_32_TELAS.md`, `BACKLOG.md`. |
 | OpenAPI v1 (`napkin-note-v1.yaml`) | `implementado e testado` | Validado em `check-contracts.ts` e testes HTTP reais. |
 | Migration SQL inicial (`db/migrations/0001_initial_schema.sql`) + `docker-compose.yml` | `implementado sem teste` | Estrutura verificada; execução contra PostgreSQL/Redis reais aguarda Docker daemon ativo. |
