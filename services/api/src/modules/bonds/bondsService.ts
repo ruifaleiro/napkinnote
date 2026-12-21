@@ -12,6 +12,11 @@ import type {
   ModerationReasonCode,
   PositiveContentKind,
 } from '../moderation/moderationService.ts';
+import {
+  BusinessRulesRegistry,
+  type BusinessRulesConfig,
+  type NoteCategory,
+} from '../rules/rulesEngine.ts';
 import type { ClockPort, StoragePort } from '../../ports/repositories.ts';
 
 export type BondType = 'CASUAL' | 'FRIENDSHIP' | 'ROMANCE';
@@ -40,6 +45,26 @@ export interface BondGardenState {
   dailyWateringsCount: number;
 }
 
+export interface ProgressBarView {
+  kind: 'FLIRT' | 'FRIENDSHIP' | 'ROMANCE';
+  percent: number; // 0..100
+  plantStage: PlantStage;
+  vitalityScore: number;
+  cultivationPoints: number;
+  currentStepLabel: string;
+  daysUntilRenewal: number;
+  visibleTo: 'SELF_AND_FLIRT_PARTNER_OR_PROSPECT' | 'BOND_MEMBERS_ONLY';
+}
+
+export interface FlirtProfileProgressView {
+  targetAccountId: string;
+  isFlirtingActive: boolean;
+  flirtProgressBar: ProgressBarView | null;
+  activeCandidateSlotsUsed: number;
+  maxCandidateSlots: number;
+  canViewerFlirtWithTarget: boolean;
+}
+
 export interface AccountCareProgress {
   accountId: string;
   totalCarePoints: number;
@@ -55,6 +80,7 @@ export interface BondRecord {
   bondType: BondType;
   romanceStage: RomanceStage | null;
   lifecycleStep: BondLifecycleStep;
+  casualStepIndex: number; // Índice dinâmico em rules.bonds.casualScheduleDays
   casual15dRenewals: number;
   renewalCount: number;
   status: 'ACTIVE' | 'EXPIRED' | 'UNBONDED' | 'BLOCKED_TERMINATED';
@@ -70,6 +96,7 @@ export interface BondMessageRecord {
   messageId: string;
   bondId: string;
   senderAccountId: string;
+  category: NoteCategory;
   body: string;
   positiveContentKind: PositiveContentKind;
   deliveryStatus: 'SENT_TO_SERVER'; // Sem recibo de leitura (§2)
@@ -84,15 +111,16 @@ export interface BondViewForUser {
    * em Laços Casuais entre pessoas que estão flertando mutuamente, antes da
    * concretização de um Laço de Romance. Nunca expõe nomes ou mensagens.
    */
-  peerRomanceCandidateCount: 1 | 2 | 3 | null;
+  peerRomanceCandidateCount: number | null;
+  flirtProgressBar: ProgressBarView | null;
+  friendshipProgressBar: ProgressBarView | null;
+  romanceProgressBar: ProgressBarView | null;
   canEvolveToFriendship: boolean;
   canEvolveToRomance: boolean;
   celebrationSuggestions: string[];
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-export const MAX_FLIRT_CANDIDATES = 3;
-const MAX_SCORED_WATERINGS_PER_DAY = 3;
 
 const ROMANCE_CELEBRATION_SUGGESTIONS: Record<Locale, string[]> = {
   'pt-BR': [
@@ -107,15 +135,24 @@ const ROMANCE_CELEBRATION_SUGGESTIONS: Record<Locale, string[]> = {
   ],
 };
 
-function computePlantStage(points: number): PlantStage {
-  if (points >= 100) return 'FRUTO';
-  if (points >= 60) return 'FLOR';
-  if (points >= 25) return 'BROTO';
+function computePlantStage(points: number, cfg: BusinessRulesConfig): PlantStage {
+  const t = cfg.garden.stageThresholds;
+  if (points >= t.FRUTO) return 'FRUTO';
+  if (points >= t.FLOR) return 'FLOR';
+  if (points >= t.BROTO) return 'BROTO';
   return 'SEMENTE';
 }
 
 function dayKeyUtc(nowMs: number): string {
   return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+function stepNameForIndex(index: number): BondLifecycleStep {
+  if (index <= 0) return 'CASUAL_INITIAL_7D';
+  if (index === 1) return 'CASUAL_RENEWAL_7D';
+  if (index === 2) return 'CASUAL_RENEWAL_15D_1';
+  if (index === 3) return 'CASUAL_RENEWAL_15D_2';
+  return 'CASUAL_RENEWAL_15D_3';
 }
 
 export class BondsService {
@@ -124,6 +161,7 @@ export class BondsService {
   private readonly clock: ClockPort;
   private readonly config: AppConfig;
   private readonly audit: TamperEvidentAuditLog;
+  private readonly rulesRegistry: BusinessRulesRegistry;
 
   private readonly bondsById = new Map<string, BondRecord>();
   private readonly bondIdByPairKey = new Map<string, string>();
@@ -139,12 +177,14 @@ export class BondsService {
     clock: ClockPort;
     config: AppConfig;
     audit: TamperEvidentAuditLog;
+    rulesRegistry?: BusinessRulesRegistry;
   }) {
     this.storage = deps.storage;
     this.moderation = deps.moderation;
     this.clock = deps.clock;
     this.config = deps.config;
     this.audit = deps.audit;
+    this.rulesRegistry = deps.rulesRegistry ?? new BusinessRulesRegistry({ audit: deps.audit });
   }
 
   private getOrInitCareProgress(accountId: string): AccountCareProgress {
@@ -168,10 +208,6 @@ export class BondsService {
     return Boolean(bond && bond.status === 'ACTIVE' && bond.bondType === 'ROMANCE');
   }
 
-  /**
-   * Conta quantos contatos ativos de flerte ("Candidatos a Laço de Romance") um usuário possui
-   * em Laços Casuais ativos (máximo 3).
-   */
   countActiveFlirtCandidates(accountId: string): number {
     let count = 0;
     for (const bond of this.bondsById.values()) {
@@ -184,20 +220,21 @@ export class BondsService {
     return count;
   }
 
-  /**
-   * Aplica enfraquecimento gentil e IDEMPOTENTE da plantinha por dias sem recadinhos entre os dois.
-   */
   applyInactivityDecay(bond: BondRecord, nowMs: number): BondGardenState {
+    const rulesCfg = this.rulesRegistry.getConfig();
     const elapsedDays = Math.floor((nowMs - bond.garden.lastInteractionAtMs) / DAY_MS);
-    if (elapsedDays <= 3) {
+    if (elapsedDays <= rulesCfg.garden.inactivityGraceDays) {
       bond.garden.vitalityScore = bond.garden.vitalityAtLastInteraction;
-      bond.garden.needsWatering = bond.garden.vitalityScore < 40;
+      bond.garden.needsWatering = bond.garden.vitalityScore < rulesCfg.garden.needsWateringThreshold;
       return { ...bond.garden };
     }
-    const decayDays = elapsedDays - 3;
-    const decayedVitality = Math.max(0, bond.garden.vitalityAtLastInteraction - decayDays * 8);
+    const decayDays = elapsedDays - rulesCfg.garden.inactivityGraceDays;
+    const decayedVitality = Math.max(
+      0,
+      bond.garden.vitalityAtLastInteraction - decayDays * rulesCfg.garden.inactivityDecayPerDay,
+    );
     bond.garden.vitalityScore = decayedVitality;
-    bond.garden.needsWatering = decayedVitality < 40;
+    bond.garden.needsWatering = decayedVitality < rulesCfg.garden.needsWateringThreshold;
     return { ...bond.garden };
   }
 
@@ -207,6 +244,7 @@ export class BondsService {
     positiveContentKind: PositiveContentKind;
     nowMs: number;
   }): number {
+    const rulesCfg = this.rulesRegistry.getConfig();
     const { bond, senderAccountId, positiveContentKind, nowMs } = params;
     const today = dayKeyUtc(nowMs);
     if (bond.garden.dailyWateringsDayKey !== today) {
@@ -214,37 +252,188 @@ export class BondsService {
       bond.garden.dailyWateringsCount = 0;
     }
 
-    // Reciprocidade real (a outra pessoa respondeu) fortalece mais
     const isReciprocalTurn =
       bond.garden.lastSenderAccountId !== null && bond.garden.lastSenderAccountId !== senderAccountId;
 
     let awarded = 0;
-    if (bond.garden.dailyWateringsCount < MAX_SCORED_WATERINGS_PER_DAY) {
+    if (bond.garden.dailyWateringsCount < rulesCfg.garden.maxScoredWateringsPerDay) {
       bond.garden.dailyWateringsCount += 1;
-      awarded += 4;
-      if (positiveContentKind !== 'NEUTRAL') awarded += 3;
-      if (isReciprocalTurn) awarded += 3;
+      awarded += rulesCfg.garden.pointsBaseNote;
+      if (positiveContentKind !== 'NEUTRAL') awarded += rulesCfg.garden.pointsPositiveContentBonus;
+      if (isReciprocalTurn) awarded += rulesCfg.garden.pointsReciprocityBonus;
 
       bond.garden.cultivationPoints += awarded;
-      bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints);
+      bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints, rulesCfg);
 
       const senderProgress = this.getOrInitCareProgress(senderAccountId);
       senderProgress.totalCarePoints += awarded;
     }
 
-    const updatedVitality = Math.min(100, bond.garden.vitalityScore + 12);
+    const updatedVitality = Math.min(100, bond.garden.vitalityScore + rulesCfg.garden.vitalityGainPerNote);
     bond.garden.vitalityScore = updatedVitality;
     bond.garden.vitalityAtLastInteraction = updatedVitality;
-    bond.garden.needsWatering = updatedVitality < 40;
+    bond.garden.needsWatering = updatedVitality < rulesCfg.garden.needsWateringThreshold;
     bond.garden.lastInteractionAtMs = nowMs;
     bond.garden.lastSenderAccountId = senderAccountId;
     return awarded;
   }
 
+  private buildProgressBars(bond: BondRecord, nowMs: number, isMutualFlirt: boolean): {
+    flirtProgressBar: ProgressBarView | null;
+    friendshipProgressBar: ProgressBarView | null;
+    romanceProgressBar: ProgressBarView | null;
+  } {
+    const rulesCfg = this.rulesRegistry.getConfig();
+    const daysUntilRenewal = Math.max(0, Math.ceil((bond.expiresAtMs - nowMs) / DAY_MS));
+    const maxFruitPoints = Math.max(1, rulesCfg.garden.stageThresholds.FRUTO);
+    const gardenPercent = Math.min(100, Math.round((bond.garden.cultivationPoints / maxFruitPoints) * 100));
+
+    if (bond.bondType === 'CASUAL') {
+      const totalCasualSteps = Math.max(1, rulesCfg.bonds.casualScheduleDays.length);
+      const stepRatio = Math.min(1, (bond.casualStepIndex + 1) / totalCasualSteps);
+      const flirtPercent = Math.min(100, Math.round(stepRatio * 60 + (gardenPercent / 100) * 40));
+
+      const hasAnyFlirt = bond.flirtIntentAccountIds.length > 0;
+      const flirtProgressBar: ProgressBarView | null = hasAnyFlirt
+        ? {
+            kind: 'FLIRT',
+            percent: flirtPercent,
+            plantStage: bond.garden.plantStage,
+            vitalityScore: bond.garden.vitalityScore,
+            cultivationPoints: bond.garden.cultivationPoints,
+            currentStepLabel: isMutualFlirt
+              ? `Flerte mútuo • etapa ${bond.casualStepIndex + 1}/${totalCasualSteps}`
+              : `Flerte em andamento • etapa ${bond.casualStepIndex + 1}/${totalCasualSteps}`,
+            daysUntilRenewal,
+            visibleTo: 'SELF_AND_FLIRT_PARTNER_OR_PROSPECT',
+          }
+        : null;
+
+      return {
+        flirtProgressBar,
+        friendshipProgressBar: null,
+        romanceProgressBar: null,
+      };
+    }
+
+    if (bond.bondType === 'FRIENDSHIP') {
+      return {
+        flirtProgressBar: null,
+        friendshipProgressBar: {
+          kind: 'FRIENDSHIP',
+          percent: gardenPercent,
+          plantStage: bond.garden.plantStage,
+          vitalityScore: bond.garden.vitalityScore,
+          cultivationPoints: bond.garden.cultivationPoints,
+          currentStepLabel: `Amizade • ${bond.garden.plantStage}`,
+          daysUntilRenewal,
+          visibleTo: 'BOND_MEMBERS_ONLY',
+        },
+        romanceProgressBar: null,
+      };
+    }
+
+    return {
+      flirtProgressBar: null,
+      friendshipProgressBar: null,
+      romanceProgressBar: {
+        kind: 'ROMANCE',
+        percent: gardenPercent,
+        plantStage: bond.garden.plantStage,
+        vitalityScore: bond.garden.vitalityScore,
+        cultivationPoints: bond.garden.cultivationPoints,
+        currentStepLabel: `Romance (${bond.romanceStage ?? 'DATING'}) • ${bond.garden.plantStage}`,
+        daysUntilRenewal,
+        visibleTo: 'BOND_MEMBERS_ONLY',
+      },
+    };
+  }
+
   /**
-   * Permite convite de Laço (inicia sempre como Laço Casual de 7 dias por proximidade)
-   * SOMENTE após resposta recíproca no Círculo (§2, §3.6, ADR-007).
+   * Barrinha de progressão de flerte exibida na tela de quem está flertando
+   * (para o próprio usuário e para quem está flertando ou quer flertar com ele),
+   * sem jamais revelar conteúdo ou identidades de terceiros.
    */
+  getFlirtProgressForViewer(params: {
+    targetAccountId: string;
+    viewerAccountId: string;
+    bondId?: string;
+  }): FlirtProfileProgressView {
+    const nowMs = this.clock.nowMs();
+    const rulesCfg = this.rulesRegistry.getConfig();
+    const activeSlots = this.countActiveFlirtCandidates(params.targetAccountId);
+    const targetInRomance = this.isAccountInExclusiveRomance(params.targetAccountId);
+    const viewerInRomance = this.isAccountInExclusiveRomance(params.viewerAccountId);
+
+    const canViewerFlirtWithTarget =
+      this.config.datingModeEnabled &&
+      !targetInRomance &&
+      !viewerInRomance &&
+      params.targetAccountId !== params.viewerAccountId &&
+      activeSlots < rulesCfg.bonds.maxFlirtCandidates;
+
+    if (targetInRomance || activeSlots === 0) {
+      return {
+        targetAccountId: params.targetAccountId,
+        isFlirtingActive: false,
+        flirtProgressBar: null,
+        activeCandidateSlotsUsed: 0,
+        maxCandidateSlots: rulesCfg.bonds.maxFlirtCandidates,
+        canViewerFlirtWithTarget,
+      };
+    }
+
+    // Se um bondId específico foi informado e viewer faz parte dele, mostra a barra daquele flerte
+    if (params.bondId) {
+      const bond = this.bondsById.get(params.bondId);
+      if (
+        bond &&
+        bond.status === 'ACTIVE' &&
+        bond.bondType === 'CASUAL' &&
+        (bond.accountAId === params.viewerAccountId || bond.accountBId === params.viewerAccountId)
+      ) {
+        this.applyInactivityDecay(bond, nowMs);
+        const isMutual =
+          bond.flirtIntentAccountIds.includes(bond.accountAId) &&
+          bond.flirtIntentAccountIds.includes(bond.accountBId);
+        const bars = this.buildProgressBars(bond, nowMs, isMutual);
+        return {
+          targetAccountId: params.targetAccountId,
+          isFlirtingActive: true,
+          flirtProgressBar: bars.flirtProgressBar,
+          activeCandidateSlotsUsed: activeSlots,
+          maxCandidateSlots: rulesCfg.bonds.maxFlirtCandidates,
+          canViewerFlirtWithTarget: isMutual || canViewerFlirtWithTarget,
+        };
+      }
+    }
+
+    // Caso contrário, resume a barra de progressão de flerte do usuário alvo (para ele mesmo ou pretendente)
+    // agregando o maior progresso de flerte atual sem expor conteúdo nem nomes de terceiros.
+    let bestBar: ProgressBarView | null = null;
+    for (const bond of this.bondsById.values()) {
+      if (bond.status !== 'ACTIVE' || bond.bondType !== 'CASUAL') continue;
+      if (!bond.flirtIntentAccountIds.includes(params.targetAccountId)) continue;
+      this.applyInactivityDecay(bond, nowMs);
+      const isMutual =
+        bond.flirtIntentAccountIds.includes(bond.accountAId) &&
+        bond.flirtIntentAccountIds.includes(bond.accountBId);
+      const bar = this.buildProgressBars(bond, nowMs, isMutual).flirtProgressBar;
+      if (bar && (!bestBar || bar.percent > bestBar.percent)) {
+        bestBar = bar;
+      }
+    }
+
+    return {
+      targetAccountId: params.targetAccountId,
+      isFlirtingActive: bestBar !== null,
+      flirtProgressBar: bestBar,
+      activeCandidateSlotsUsed: activeSlots,
+      maxCandidateSlots: rulesCfg.bonds.maxFlirtCandidates,
+      canViewerFlirtWithTarget,
+    };
+  }
+
   async createBondInvite(params: {
     inviterAccountId: string;
     inviteeAccountId: string;
@@ -307,9 +496,6 @@ export class BondsService {
     return invite;
   }
 
-  /**
-   * Aceite mútuo cria um Laço Casual inicial de 7 dias (sem importar histórico temporário BLE).
-   */
   async respondToBondInvite(params: {
     inviteId: string;
     circleSessionId: string;
@@ -317,12 +503,11 @@ export class BondsService {
     accept: boolean;
   }): Promise<{ status: 'ACCEPTED' | 'DECLINED'; bond?: BondRecord }> {
     const nowMs = this.clock.nowMs();
+    const rulesCfg = this.rulesRegistry.getConfig();
     const invites = await this.storage.getBondInvitesForSession(params.circleSessionId);
     const invite = invites.find((i) => i.inviteId === params.inviteId);
 
-    if (!invite) {
-      throw new DomainError(404, 'INVITE_NOT_FOUND', 'Convite não encontrado.');
-    }
+    if (!invite) throw new DomainError(404, 'INVITE_NOT_FOUND', 'Convite não encontrado.');
     if (invite.inviteeAccountId !== params.responderAccountId) {
       throw new DomainError(403, 'NOT_INVITEE', 'Apenas a pessoa convidada pode responder ao convite.');
     }
@@ -363,6 +548,9 @@ export class BondsService {
         ? [invite.inviterAccountId, invite.inviteeAccountId]
         : [invite.inviteeAccountId, invite.inviterAccountId];
 
+    const initialDays = rulesCfg.bonds.casualScheduleDays[0] ?? 7;
+    const initialVitality = rulesCfg.garden.initialVitality;
+
     const bond: BondRecord = {
       bondId: randomUUID(),
       pairKey: invite.pairKey,
@@ -370,19 +558,20 @@ export class BondsService {
       accountBId,
       bondType: 'CASUAL',
       romanceStage: null,
-      lifecycleStep: 'CASUAL_INITIAL_7D',
+      lifecycleStep: stepNameForIndex(0),
+      casualStepIndex: 0,
       casual15dRenewals: 0,
       renewalCount: 0,
       status: 'ACTIVE',
       mutedByAccountIds: [],
       flirtIntentAccountIds: [],
       createdAtMs: nowMs,
-      expiresAtMs: nowMs + 7 * DAY_MS,
+      expiresAtMs: nowMs + initialDays * DAY_MS,
       endedAtMs: null,
       garden: {
         cultivationPoints: 0,
-        vitalityScore: 60,
-        vitalityAtLastInteraction: 60,
+        vitalityScore: initialVitality,
+        vitalityAtLastInteraction: initialVitality,
         plantStage: 'SEMENTE',
         needsWatering: false,
         lastInteractionAtMs: nowMs,
@@ -404,24 +593,19 @@ export class BondsService {
       action: 'CASUAL_BOND_CREATED',
       resourceType: 'bond',
       resourceId: bond.bondId,
-      metadata: { lifecycleStep: bond.lifecycleStep, importedTemporaryHistory: false },
+      metadata: { lifecycleStep: bond.lifecycleStep, initialDays, importedTemporaryHistory: false },
     });
 
     return { status: 'ACCEPTED', bond: this.cloneBond(bond) };
   }
 
-  /**
-   * Ativa/desativa flerte em um Laço Casual.
-   * - Exige modo Romance habilitado no servidor.
-   * - Proibido se qualquer um dos dois já tiver um Laço de Romance exclusivo (1:1).
-   * - Limite estrito de até 3 Candidatos a Laço de Romance ativos por usuário.
-   */
   async setCasualFlirtIntent(params: {
     bondId: string;
     accountId: string;
     flirting: boolean;
   }): Promise<BondViewForUser> {
     const nowMs = this.clock.nowMs();
+    const rulesCfg = this.rulesRegistry.getConfig();
     const bond = this.requireActiveBondMember(params.bondId, params.accountId, nowMs);
 
     if (bond.bondType !== 'CASUAL') {
@@ -442,7 +626,10 @@ export class BondsService {
           'O modo Romance está desativado no servidor para este piloto.',
         );
       }
-      if (this.isAccountInExclusiveRomance(params.accountId) || this.isAccountInExclusiveRomance(peerId)) {
+      if (
+        rulesCfg.bonds.romanceExclusiveOneToOne &&
+        (this.isAccountInExclusiveRomance(params.accountId) || this.isAccountInExclusiveRomance(peerId))
+      ) {
         throw new DomainError(
           409,
           'EXCLUSIVE_ROMANCE_ACTIVE',
@@ -450,12 +637,27 @@ export class BondsService {
         );
       }
 
+      const customCheck = this.rulesRegistry.evaluateScope('BOND_FLIRT', {
+        bondId: bond.bondId,
+        accountId: params.accountId,
+        peerId,
+        activeFlirtCount: this.countActiveFlirtCandidates(params.accountId),
+      });
+      if (!customCheck.allowed) {
+        throw new DomainError(
+          409,
+          customCheck.code ?? 'FLIRT_RULE_BLOCKED',
+          customCheck.message ?? 'Regra de negócio impediu ativar o flerte.',
+        );
+      }
+
       const alreadyFlirtingHere = bond.flirtIntentAccountIds.includes(params.accountId);
-      if (!alreadyFlirtingHere && this.countActiveFlirtCandidates(params.accountId) >= MAX_FLIRT_CANDIDATES) {
+      const maxFlirts = rulesCfg.bonds.maxFlirtCandidates;
+      if (!alreadyFlirtingHere && this.countActiveFlirtCandidates(params.accountId) >= maxFlirts) {
         throw new DomainError(
           409,
           'MAX_FLIRT_CANDIDATES_REACHED',
-          `Você já atingiu o limite máximo de ${MAX_FLIRT_CANDIDATES} contatos de flerte simultâneos.`,
+          `Você já atingiu o limite máximo de ${maxFlirts} contatos de flerte simultâneos.`,
         );
       }
 
@@ -478,12 +680,6 @@ export class BondsService {
     return this.getBondViewForUser(bond.bondId, params.accountId, 'pt-BR');
   }
 
-  /**
-   * Renova o ciclo do Laço mediante acordo mútuo:
-   * - Casual: 7d -> +7d -> +15d (#1) -> +15d (#2) -> +15d (#3)
-   * - Amizade: +30 dias
-   * - Romance: +30 dias + sugestões de celebração da Napkin Note
-   */
   async renewBond(params: {
     bondId: string;
     confirmedByAccountIds: [string, string];
@@ -491,6 +687,7 @@ export class BondsService {
     celebrationNoteAccepted?: boolean;
   }): Promise<{ bond: BondRecord; celebrationSuggestions: string[] }> {
     const nowMs = this.clock.nowMs();
+    const rulesCfg = this.rulesRegistry.getConfig();
     const bond = this.bondsById.get(params.bondId);
     if (!bond || bond.status !== 'ACTIVE' || this.unbondedTombstones.has(bond.bondId)) {
       throw new DomainError(404, 'BOND_NOT_ACTIVE', 'Laço não está ativo.');
@@ -501,49 +698,58 @@ export class BondsService {
       throw new DomainError(403, 'MUTUAL_CONSENT_REQUIRED', 'A renovação exige aceite dos dois participantes.');
     }
 
+    const customCheck = this.rulesRegistry.evaluateScope('BOND_RENEWAL', {
+      bondId: bond.bondId,
+      bondType: bond.bondType,
+      renewalCount: bond.renewalCount,
+      cultivationPoints: bond.garden.cultivationPoints,
+    });
+    if (!customCheck.allowed) {
+      throw new DomainError(
+        409,
+        customCheck.code ?? 'RENEWAL_RULE_BLOCKED',
+        customCheck.message ?? 'Regra de negócio impediu a renovação.',
+      );
+    }
+
     const locale = params.locale ?? 'pt-BR';
     let celebrationSuggestions: string[] = [];
 
     if (bond.bondType === 'CASUAL') {
-      if (bond.lifecycleStep === 'CASUAL_INITIAL_7D') {
-        bond.lifecycleStep = 'CASUAL_RENEWAL_7D';
-        bond.expiresAtMs = nowMs + 7 * DAY_MS;
-      } else if (bond.lifecycleStep === 'CASUAL_RENEWAL_7D') {
-        bond.lifecycleStep = 'CASUAL_RENEWAL_15D_1';
-        bond.casual15dRenewals = 1;
-        bond.expiresAtMs = nowMs + 15 * DAY_MS;
-      } else if (bond.lifecycleStep === 'CASUAL_RENEWAL_15D_1') {
-        bond.lifecycleStep = 'CASUAL_RENEWAL_15D_2';
-        bond.casual15dRenewals = 2;
-        bond.expiresAtMs = nowMs + 15 * DAY_MS;
-      } else if (bond.lifecycleStep === 'CASUAL_RENEWAL_15D_2') {
-        bond.lifecycleStep = 'CASUAL_RENEWAL_15D_3';
-        bond.casual15dRenewals = 3;
-        bond.expiresAtMs = nowMs + 15 * DAY_MS;
-      } else {
+      const schedule = rulesCfg.bonds.casualScheduleDays;
+      const nextIndex = bond.casualStepIndex + 1;
+      if (nextIndex >= schedule.length) {
         throw new DomainError(
           409,
           'CASUAL_EVOLUTION_DECISION_REQUIRED',
-          'Após 3 renovações de 15 dias, decidam juntos evoluir para Laço de Amizade ou Laço de Romance.',
+          'Após completar os ciclos de renovação do Laço Casual, decidam juntos evoluir para Laço de Amizade ou Laço de Romance.',
         );
       }
+      const nextDays = schedule[nextIndex]!;
+      bond.casualStepIndex = nextIndex;
+      bond.lifecycleStep = stepNameForIndex(nextIndex);
+      if (nextDays >= 15) {
+        bond.casual15dRenewals += 1;
+      }
+      bond.expiresAtMs = nowMs + nextDays * DAY_MS;
     } else if (bond.bondType === 'FRIENDSHIP') {
       bond.lifecycleStep = 'FRIENDSHIP_30D';
-      bond.expiresAtMs = nowMs + 30 * DAY_MS;
-      bond.garden.cultivationPoints += 8;
+      bond.expiresAtMs = nowMs + rulesCfg.bonds.friendshipRenewalDays * DAY_MS;
+      bond.garden.cultivationPoints += rulesCfg.garden.pointsFriendshipRenewal;
       bond.garden.vitalityScore = 100;
       bond.garden.vitalityAtLastInteraction = 100;
-      bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints);
+      bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints, rulesCfg);
     } else {
-      // ROMANCE: renovação a cada 30 dias com sugestões de celebração da Napkin Note
       bond.lifecycleStep = 'ROMANCE_30D';
-      bond.expiresAtMs = nowMs + 30 * DAY_MS;
+      bond.expiresAtMs = nowMs + rulesCfg.bonds.romanceRenewalDays * DAY_MS;
       celebrationSuggestions = [...ROMANCE_CELEBRATION_SUGGESTIONS[locale]];
-      const celebrationBonus = params.celebrationNoteAccepted ? 10 : 6;
+      const celebrationBonus = params.celebrationNoteAccepted
+        ? rulesCfg.garden.pointsRomanceCelebration
+        : Math.max(1, Math.floor(rulesCfg.garden.pointsRomanceCelebration * 0.6));
       bond.garden.cultivationPoints += celebrationBonus;
       bond.garden.vitalityScore = 100;
       bond.garden.vitalityAtLastInteraction = 100;
-      bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints);
+      bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints, rulesCfg);
     }
 
     bond.renewalCount += 1;
@@ -567,13 +773,6 @@ export class BondsService {
     return { bond: this.cloneBond(bond), celebrationSuggestions };
   }
 
-  /**
-   * Evolui um Laço Casual (mediante decisão mútua dos dois):
-   * - Para FRIENDSHIP (30d): disponível a partir da 1ª renovação de 15 dias (ou após as 3 renovações de 15d).
-   * - Para ROMANCE (30d exclusivo 1:1): exige modo Romance ativo, 3 renovações de 15d concluídas,
-   *   flerte mútuo ativo e ambos livres de outro Laço de Romance. Encerra automaticamente todos
-   *   os outros flertes dos dois com terceiros.
-   */
   async evolveCasualBond(params: {
     bondId: string;
     targetType: 'FRIENDSHIP' | 'ROMANCE';
@@ -582,6 +781,7 @@ export class BondsService {
     locale?: Locale;
   }): Promise<{ bond: BondRecord; cancelledOtherFlirtsCount: number; celebrationSuggestions: string[] }> {
     const nowMs = this.clock.nowMs();
+    const rulesCfg = this.rulesRegistry.getConfig();
     const bond = this.bondsById.get(params.bondId);
     if (!bond || bond.status !== 'ACTIVE' || this.unbondedTombstones.has(bond.bondId)) {
       throw new DomainError(404, 'BOND_NOT_ACTIVE', 'Laço não está ativo.');
@@ -600,24 +800,40 @@ export class BondsService {
       throw new DomainError(409, 'BOND_UNAVAILABLE', 'Operação indisponível.');
     }
 
+    // Executa regras customizadas plugadas no escopo BOND_EVOLUTION
+    const customCheck = this.rulesRegistry.evaluateScope('BOND_EVOLUTION', {
+      bondId: bond.bondId,
+      targetType: params.targetType,
+      casual15dRenewals: bond.casual15dRenewals,
+      cultivationPoints: bond.garden.cultivationPoints,
+      plantStage: bond.garden.plantStage,
+    });
+    if (!customCheck.allowed) {
+      throw new DomainError(
+        409,
+        customCheck.code ?? 'EVOLUTION_RULE_BLOCKED',
+        customCheck.message ?? 'Regra de negócio impediu a evolução do Laço.',
+      );
+    }
+
     if (params.targetType === 'FRIENDSHIP') {
-      if (bond.casual15dRenewals < 1) {
+      if (bond.casual15dRenewals < rulesCfg.bonds.min15dRenewalsForFriendship) {
         throw new DomainError(
           409,
           'CASUAL_MATURATION_REQUIRED',
-          'Complete os ciclos iniciais (7d + 7d + 15d) antes de firmar o Laço de Amizade.',
+          'Complete os ciclos iniciais antes de firmar o Laço de Amizade.',
         );
       }
 
       bond.bondType = 'FRIENDSHIP';
       bond.romanceStage = null;
       bond.lifecycleStep = 'FRIENDSHIP_30D';
-      bond.expiresAtMs = nowMs + 30 * DAY_MS;
-      bond.flirtIntentAccountIds = []; // Amizade não possui flerte
+      bond.expiresAtMs = nowMs + rulesCfg.bonds.friendshipRenewalDays * DAY_MS;
+      bond.flirtIntentAccountIds = [];
       bond.garden.cultivationPoints += 12;
       bond.garden.vitalityScore = 100;
       bond.garden.vitalityAtLastInteraction = 100;
-      bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints);
+      bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints, rulesCfg);
       this.getOrInitCareProgress(bond.accountAId).bondsStrengthened += 1;
       this.getOrInitCareProgress(bond.accountBId).bondsStrengthened += 1;
 
@@ -633,7 +849,6 @@ export class BondsService {
       return { bond: this.cloneBond(bond), cancelledOtherFlirtsCount: 0, celebrationSuggestions: [] };
     }
 
-    // Evolução para ROMANCE (exclusivo 1:1)
     if (!this.config.datingModeEnabled) {
       throw new DomainError(
         403,
@@ -641,11 +856,11 @@ export class BondsService {
         'O modo Romance está desativado no servidor até aprovação regulatória e operacional.',
       );
     }
-    if (bond.casual15dRenewals < 3) {
+    if (bond.casual15dRenewals < rulesCfg.bonds.min15dRenewalsForRomance) {
       throw new DomainError(
         409,
         'ROMANCE_REQUIRES_THREE_15D_RENEWALS',
-        'Para firmar um Laço de Romance, complete antes as 3 renovações de 15 dias juntos.',
+        `Para firmar um Laço de Romance, complete antes ${rulesCfg.bonds.min15dRenewalsForRomance} renovações de 15 dias juntos.`,
       );
     }
 
@@ -661,8 +876,9 @@ export class BondsService {
     }
 
     if (
-      this.isAccountInExclusiveRomance(bond.accountAId) ||
-      this.isAccountInExclusiveRomance(bond.accountBId)
+      rulesCfg.bonds.romanceExclusiveOneToOne &&
+      (this.isAccountInExclusiveRomance(bond.accountAId) ||
+        this.isAccountInExclusiveRomance(bond.accountBId))
     ) {
       throw new DomainError(
         409,
@@ -674,18 +890,18 @@ export class BondsService {
     bond.bondType = 'ROMANCE';
     bond.romanceStage = params.romanceStage ?? 'DATING';
     bond.lifecycleStep = 'ROMANCE_30D';
-    bond.expiresAtMs = nowMs + 30 * DAY_MS;
+    bond.expiresAtMs = nowMs + rulesCfg.bonds.romanceRenewalDays * DAY_MS;
     bond.flirtIntentAccountIds = [];
     bond.garden.cultivationPoints += 20;
     bond.garden.vitalityScore = 100;
-    bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints);
+    bond.garden.vitalityAtLastInteraction = 100;
+    bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints, rulesCfg);
 
     this.activeRomanceBondByAccount.set(bond.accountAId, bond.bondId);
     this.activeRomanceBondByAccount.set(bond.accountBId, bond.bondId);
     this.getOrInitCareProgress(bond.accountAId).bondsStrengthened += 1;
     this.getOrInitCareProgress(bond.accountBId).bondsStrengthened += 1;
 
-    // Encerra automaticamente TODOS os flertes de A e B com quaisquer terceiros
     let cancelledOtherFlirtsCount = 0;
     for (const other of this.bondsById.values()) {
       if (other.bondId === bond.bondId || other.status !== 'ACTIVE') continue;
@@ -721,15 +937,13 @@ export class BondsService {
     };
   }
 
-  /**
-   * Atualiza o sub-estágio do Laço de Romance (namoro -> noivado -> casamento) com aceite mútuo.
-   */
   async updateRomanceStage(params: {
     bondId: string;
     newStage: RomanceStage;
     confirmedByAccountIds: [string, string];
   }): Promise<BondRecord> {
     const nowMs = this.clock.nowMs();
+    const rulesCfg = this.rulesRegistry.getConfig();
     const bond = this.bondsById.get(params.bondId);
     if (!bond || bond.status !== 'ACTIVE' || bond.bondType !== 'ROMANCE') {
       throw new DomainError(409, 'NOT_ACTIVE_ROMANCE_BOND', 'Apenas um Laço de Romance ativo pode avançar de estágio.');
@@ -741,7 +955,8 @@ export class BondsService {
     bond.romanceStage = params.newStage;
     bond.garden.cultivationPoints += 15;
     bond.garden.vitalityScore = 100;
-    bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints);
+    bond.garden.vitalityAtLastInteraction = 100;
+    bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints, rulesCfg);
     this.audit.append({
       occurredAtMs: nowMs,
       actorType: 'USER',
@@ -760,6 +975,7 @@ export class BondsService {
     messageId: string;
     body: string;
     locale: Locale;
+    category?: NoteCategory;
   }): Promise<
     | { status: 'SENT_TO_SERVER'; message: BondMessageRecord; garden: BondGardenState; pointsAwarded: number }
     | {
@@ -773,6 +989,7 @@ export class BondsService {
       }
   > {
     const nowMs = this.clock.nowMs();
+    const rulesCfg = this.rulesRegistry.getConfig();
     const bond = this.requireActiveBondMember(params.bondId, params.senderAccountId, nowMs);
 
     const peerId = bond.accountAId === params.senderAccountId ? bond.accountBId : bond.accountAId;
@@ -782,23 +999,66 @@ export class BondsService {
       throw new DomainError(409, 'BOND_UNAVAILABLE', 'Laço indisponível.');
     }
 
-    // Regra crítica de moderação contextual:
-    // 1. Em Laço de Amizade: SEMPRE proibir conteúdo romântico.
-    // 2. Em Laço Casual: se qualquer um dos dois possui Laço de Romance exclusivo com outra pessoa
-    //    (ou se não há flerte mútuo), bloquear conteúdo romântico!
+    const declaredCategory: NoteCategory =
+      params.category ?? (bond.bondType === 'ROMANCE' ? 'ROMANCE' : 'FRIENDSHIP');
+
+    if (!rulesCfg.noteCategories.enabledCategories.includes(declaredCategory)) {
+      throw new DomainError(400, 'NOTE_CATEGORY_DISABLED', 'Tipo de recadinho não habilitado.');
+    }
+
     const peerOrSenderHasExclusiveRomanceElsewhere =
       bond.bondType !== 'ROMANCE' &&
+      rulesCfg.bonds.romanceExclusiveOneToOne &&
       (this.isAccountInExclusiveRomance(peerId) || this.isAccountInExclusiveRomance(params.senderAccountId));
     const isMutualFlirtInCasual =
       bond.bondType === 'CASUAL' &&
       bond.flirtIntentAccountIds.includes(bond.accountAId) &&
       bond.flirtIntentAccountIds.includes(bond.accountBId);
 
+    // 1. Valida se o tipo de recadinho declarado é permitido no contexto atual pelas regras configuráveis
+    let allowedCategories: NoteCategory[];
+    if (peerOrSenderHasExclusiveRomanceElsewhere) {
+      allowedCategories = rulesCfg.noteCategories.allowedTowardsExclusiveRomancePartnerByThirdParty;
+    } else if (bond.bondType === 'FRIENDSHIP') {
+      allowedCategories = rulesCfg.noteCategories.allowedInFriendshipBond;
+    } else if (bond.bondType === 'ROMANCE') {
+      allowedCategories = rulesCfg.noteCategories.allowedInRomanceBond;
+    } else {
+      allowedCategories = isMutualFlirtInCasual
+        ? rulesCfg.noteCategories.allowedInCasualWithMutualFlirt
+        : rulesCfg.noteCategories.allowedInCasualWithoutMutualFlirt;
+    }
+
+    if (!allowedCategories.includes(declaredCategory)) {
+      throw new DomainError(
+        403,
+        'NOTE_CATEGORY_NOT_ALLOWED_IN_BOND',
+        `O tipo de recadinho "${declaredCategory}" não é permitido neste Laço.`,
+      );
+    }
+
+    // 2. Avalia regras customizadas plugadas no escopo NOTE_SEND
+    const customCheck = this.rulesRegistry.evaluateScope('NOTE_SEND', {
+      bondId: bond.bondId,
+      bondType: bond.bondType,
+      senderAccountId: params.senderAccountId,
+      peerId,
+      category: declaredCategory,
+    });
+    if (!customCheck.allowed) {
+      throw new DomainError(
+        403,
+        customCheck.code ?? 'NOTE_SEND_RULE_BLOCKED',
+        customCheck.message ?? 'Regra de negócio impediu o envio deste recadinho.',
+      );
+    }
+
     const disallowRomanticContent =
       bond.bondType === 'FRIENDSHIP' ||
       peerOrSenderHasExclusiveRomanceElsewhere ||
-      (bond.bondType === 'CASUAL' && !isMutualFlirtInCasual);
+      (bond.bondType === 'CASUAL' && !isMutualFlirtInCasual && declaredCategory !== 'FLIRT');
 
+    // 3. Moderação + checagem semântica da IA se o texto corresponde ao tipo escolhido
     const mod = await this.moderation.moderateNote({
       text: params.body,
       locale: params.locale,
@@ -808,6 +1068,8 @@ export class BondsService {
         romanticRestrictionContext: peerOrSenderHasExclusiveRomanceElsewhere
           ? 'EXCLUSIVE_ROMANCE_PROTECTION'
           : 'FRIENDSHIP_BOND',
+        declaredCategory,
+        enforceSemanticCategoryCheck: rulesCfg.noteCategories.enforceSemanticCategoryCheck,
       },
     });
 
@@ -834,7 +1096,6 @@ export class BondsService {
       };
     }
 
-    // Aplica eventual decaimento antes de regar
     this.applyInactivityDecay(bond, nowMs);
     const pointsAwarded = this.waterPlant({
       bond,
@@ -847,6 +1108,7 @@ export class BondsService {
       messageId: params.messageId,
       bondId: bond.bondId,
       senderAccountId: params.senderAccountId,
+      category: declaredCategory,
       body: mod.normalizedText,
       positiveContentKind: mod.positiveContentKind,
       deliveryStatus: 'SENT_TO_SERVER',
@@ -865,6 +1127,7 @@ export class BondsService {
       metadata: {
         messageId: params.messageId,
         bondType: bond.bondType,
+        category: declaredCategory,
         positiveContentKind: mod.positiveContentKind,
         pointsAwarded,
       },
@@ -878,10 +1141,6 @@ export class BondsService {
     };
   }
 
-  /**
-   * Interação positiva privada de quem recebeu o recadinho ("Alegrou meu dia", "Gratidão", etc.):
-   * fortalece a plantinha do laço e soma pontos privados de cultivo para quem enviou o recadinho.
-   */
   async recordPositiveReaction(params: {
     bondId: string;
     messageId: string;
@@ -889,12 +1148,11 @@ export class BondsService {
     reactionCode: PositiveReactionCode;
   }): Promise<{ garden: BondGardenState; senderCareProgress: AccountCareProgress }> {
     const nowMs = this.clock.nowMs();
+    const rulesCfg = this.rulesRegistry.getConfig();
     const bond = this.requireActiveBondMember(params.bondId, params.reactorAccountId, nowMs);
     const msgs = this.messagesByBondId.get(bond.bondId) ?? [];
     const msg = msgs.find((m) => m.messageId === params.messageId);
-    if (!msg) {
-      throw new DomainError(404, 'MESSAGE_NOT_FOUND', 'Recado não encontrado neste Laço.');
-    }
+    if (!msg) throw new DomainError(404, 'MESSAGE_NOT_FOUND', 'Recado não encontrado neste Laço.');
     if (msg.senderAccountId === params.reactorAccountId) {
       throw new DomainError(400, 'CANNOT_REACT_OWN_NOTE', 'Apenas quem recebeu o recadinho pode registrar reação positiva.');
     }
@@ -912,15 +1170,16 @@ export class BondsService {
     }
 
     reactors.add(params.reactorAccountId);
-    bond.garden.cultivationPoints += 5;
-    bond.garden.vitalityScore = Math.min(100, bond.garden.vitalityScore + 8);
-    bond.garden.vitalityAtLastInteraction = bond.garden.vitalityScore;
-    bond.garden.needsWatering = bond.garden.vitalityScore < 40;
-    bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints);
+    bond.garden.cultivationPoints += rulesCfg.garden.pointsPositiveReaction;
+    const newVitality = Math.min(100, bond.garden.vitalityScore + rulesCfg.garden.vitalityGainPerReaction);
+    bond.garden.vitalityScore = newVitality;
+    bond.garden.vitalityAtLastInteraction = newVitality;
+    bond.garden.needsWatering = newVitality < rulesCfg.garden.needsWateringThreshold;
+    bond.garden.plantStage = computePlantStage(bond.garden.cultivationPoints, rulesCfg);
     bond.garden.lastInteractionAtMs = nowMs;
 
     const senderProgress = this.getOrInitCareProgress(msg.senderAccountId);
-    senderProgress.totalCarePoints += 5;
+    senderProgress.totalCarePoints += rulesCfg.garden.pointsPositiveReaction;
     senderProgress.positiveReactionsReceived += 1;
 
     this.audit.append({
@@ -941,6 +1200,7 @@ export class BondsService {
 
   getBondViewForUser(bondId: string, viewerAccountId: string, locale: Locale = 'pt-BR'): BondViewForUser {
     const nowMs = this.clock.nowMs();
+    const rulesCfg = this.rulesRegistry.getConfig();
     const bond = this.requireActiveBondMember(bondId, viewerAccountId, nowMs);
     this.applyInactivityDecay(bond, nowMs);
 
@@ -950,21 +1210,23 @@ export class BondsService {
       bond.flirtIntentAccountIds.includes(bond.accountAId) &&
       bond.flirtIntentAccountIds.includes(bond.accountBId);
 
-    // Sinalização 1/2/3 Candidatos a Laço de Romance:
-    // SOMENTE em Laços Casuais entre pessoas que estão flertando mutuamente, antes de concretizar Romance.
-    let peerRomanceCandidateCount: 1 | 2 | 3 | null = null;
+    let peerRomanceCandidateCount: number | null = null;
     if (isMutualFlirt && !this.isAccountInExclusiveRomance(peerId)) {
       const count = this.countActiveFlirtCandidates(peerId);
-      if (count >= 1 && count <= 3) {
-        peerRomanceCandidateCount = count as 1 | 2 | 3;
+      if (count >= 1) {
+        peerRomanceCandidateCount = count;
       }
     }
 
-    const canEvolveToFriendship = bond.bondType === 'CASUAL' && bond.casual15dRenewals >= 1;
+    const bars = this.buildProgressBars(bond, nowMs, isMutualFlirt);
+
+    const canEvolveToFriendship =
+      bond.bondType === 'CASUAL' &&
+      bond.casual15dRenewals >= rulesCfg.bonds.min15dRenewalsForFriendship;
     const canEvolveToRomance =
       this.config.datingModeEnabled &&
       bond.bondType === 'CASUAL' &&
-      bond.casual15dRenewals >= 3 &&
+      bond.casual15dRenewals >= rulesCfg.bonds.min15dRenewalsForRomance &&
       isMutualFlirt &&
       !this.isAccountInExclusiveRomance(bond.accountAId) &&
       !this.isAccountInExclusiveRomance(bond.accountBId);
@@ -973,6 +1235,9 @@ export class BondsService {
       bond: this.cloneBond(bond),
       isMutualFlirt,
       peerRomanceCandidateCount,
+      flirtProgressBar: bars.flirtProgressBar,
+      friendshipProgressBar: bars.friendshipProgressBar,
+      romanceProgressBar: bars.romanceProgressBar,
       canEvolveToFriendship,
       canEvolveToRomance,
       celebrationSuggestions:

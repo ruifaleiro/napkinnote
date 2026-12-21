@@ -27,5 +27,12 @@
   "plantStageBloom": "Flor",
   "plantStageFruit": "Fruto",
   "plantNeedsWateringHint": "Sua plantinha sente falta de um recadinho gentil.",
-  "romanceCelebrationTitle": "Hora de celebrar este Laço de Romance!"
+  "romanceCelebrationTitle": "Hora de celebrar este Laço de Romance!",
+  "noteCategoryFriendship": "Amizade",
+  "noteCategoryFamily": "Familiar",
+  "noteCategoryFlirt": "Flerte",
+  "noteCategoryRomance": "Romance",
+  "progressBarFlirtLabel": "Evolução do Flerte",
+  "progressBarFriendshipLabel": "Evolução da Amizade",
+  "progressBarRomanceLabel": "Evolução do Romance"
 }

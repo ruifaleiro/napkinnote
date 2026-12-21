@@ -16,6 +16,7 @@ import {
   type SharedIntent,
 } from '../../domain/types.ts';
 import type { ModerationProviderPort, ModerationReasonCode } from '../moderation/moderationService.ts';
+import type { NoteCategory } from '../rules/rulesEngine.ts';
 import type { ClockPort, PresenceStorePort, StoragePort } from '../../ports/repositories.ts';
 
 export interface StartSessionInput {
@@ -49,6 +50,7 @@ export interface AuthorizeNoteInput {
   senderSessionId: string;
   recipientSessionId: string;
   kind: NoteKind;
+  category?: NoteCategory;
   body: string;
   locale: Locale;
 }
@@ -469,6 +471,30 @@ export class CircleService {
       recipientAccount.openToDating &&
       !eitherInExclusiveRomance;
 
+    const declaredCategory: NoteCategory = input.category ?? 'FRIENDSHIP';
+    if (
+      (declaredCategory === 'FLIRT' || declaredCategory === 'ROMANCE') &&
+      !mutualRomanceOpen
+    ) {
+      return {
+        status: 'HELD',
+        moderationFeedback: {
+          reasonCode: eitherInExclusiveRomance
+            ? 'RECIPIENT_IN_EXCLUSIVE_ROMANCE_BOND'
+            : 'ROMANTIC_CONTENT_NOT_ALLOWED_IN_FRIENDSHIP',
+          privateMessage:
+            input.locale === 'en-US'
+              ? 'Flirt or romance notes are not available for this contact right now.'
+              : 'Recadinhos de flerte ou romance não estão disponíveis para este contato.',
+          gentleSuggestion:
+            input.locale === 'en-US'
+              ? 'You can still send a friendly or family-style note.'
+              : 'Você ainda pode enviar um recadinho gentil de amizade ou familiar.',
+          canRequestHumanReview: false,
+        },
+      };
+    }
+
     const moderation = await this.moderation.moderateNote({
       text: input.body,
       locale: input.locale,
@@ -478,6 +504,8 @@ export class CircleService {
         romanticRestrictionContext: eitherInExclusiveRomance
           ? 'EXCLUSIVE_ROMANCE_PROTECTION'
           : 'FRIENDSHIP_BOND',
+        declaredCategory,
+        enforceSemanticCategoryCheck: true,
       },
     });
 

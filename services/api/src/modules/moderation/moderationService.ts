@@ -1,4 +1,5 @@
 import type { Locale } from '../../domain/types.ts';
+import type { NoteCategory } from '../rules/rulesEngine.ts';
 
 export type ModerationDecision = 'ALLOW' | 'HOLD';
 
@@ -12,6 +13,7 @@ export type ModerationReasonCode =
   | 'PERSONAL_DATA_EXPOSURE'
   | 'ROMANTIC_CONTENT_NOT_ALLOWED_IN_FRIENDSHIP'
   | 'RECIPIENT_IN_EXCLUSIVE_ROMANCE_BOND'
+  | 'CATEGORY_CONTENT_MISMATCH'
   | 'MODERATION_UNAVAILABLE_QUARANTINE';
 
 export type PositiveContentKind =
@@ -21,9 +23,13 @@ export type PositiveContentKind =
   | 'CARE'
   | 'NEUTRAL';
 
+export type DetectedNoteTone = 'FRIENDLY_OR_FAMILY' | 'FLIRT' | 'ROMANCE';
+
 export interface ModerationContext {
   disallowRomanticContent?: boolean;
   romanticRestrictionContext?: 'FRIENDSHIP_BOND' | 'EXCLUSIVE_ROMANCE_PROTECTION';
+  declaredCategory?: NoteCategory;
+  enforceSemanticCategoryCheck?: boolean;
 }
 
 export interface ModerationResult {
@@ -31,6 +37,7 @@ export interface ModerationResult {
   normalizedText: string;
   graphemeCount: number;
   positiveContentKind: PositiveContentKind;
+  detectedTone: DetectedNoteTone;
   reasonCode?: ModerationReasonCode;
   privateMessage?: string;
   gentleSuggestion?: string;
@@ -163,9 +170,24 @@ const POLICY_RULES: RulePattern[] = [
  * ou direcionados por terceiros a quem já possui um Laço de Romance exclusivo (1:1).
  */
 const ROMANTIC_CONTENT_PATTERNS: RegExp[] = [
-  /\b(quero namorar voce|quer namorar comigo|estou apaixonad[ao] por voce|me apaixonei por voce|beija[r]? voce|me da um beijo|encontro romantico|jantar romantico|flertar com voce|te amo como amor|meu amor|minha paixao|casa comigo|fica comigo romanticamente)\b/i,
-  /\b(want to date you|be my girlfriend|be my boyfriend|in love with you|fell in love with you|kiss you|kiss me|romantic date|flirt with you|marry me|my sweetheart|romance with you)\b/i,
+  /\b(quero namorar voce|quer namorar comigo|estou apaixonad[ao] por voce|me apaixonei por voce|beija[r]? voce|me da um beijo|encontro romantico|jantar romantico|te amo como amor|meu amor|minha paixao|casa comigo|fica comigo romanticamente)\b/i,
+  /\b(want to date you|be my girlfriend|be my boyfriend|in love with you|fell in love with you|kiss you|kiss me|romantic date|marry me|my sweetheart|romance with you)\b/i,
 ];
+
+const FLIRT_CONTENT_PATTERNS: RegExp[] = [
+  /\b(flertar com voce|estou flertando|voce mexeu comigo|seu sorriso me encantou|quero te conhecer romanticamente|acho voce um charme|clima entre nos|te achei muito atraente)\b/i,
+  /\b(flirt with you|flirting with you|your smile charmed me|crush on you|you are so attractive|butterflies around you)\b/i,
+];
+
+export function detectNoteTone(variants: string[]): DetectedNoteTone {
+  if (ROMANTIC_CONTENT_PATTERNS.some((re) => variants.some((v) => re.test(v)))) {
+    return 'ROMANCE';
+  }
+  if (FLIRT_CONTENT_PATTERNS.some((re) => variants.some((v) => re.test(v)))) {
+    return 'FLIRT';
+  }
+  return 'FRIENDLY_OR_FAMILY';
+}
 
 /**
  * Classificação de conteúdo positivo para a gamificação saudável "Regar a Plantinha".
@@ -229,6 +251,10 @@ const FEEDBACK_COPY: Record<
       privateMessage: 'Este recado não foi enviado. Mensagens de cunho romântico não estão disponíveis para este contato.',
       gentleSuggestion: 'Você ainda pode enviar uma mensagem gentil e estritamente amigável.',
     },
+    CATEGORY_CONTENT_MISMATCH: {
+      privateMessage: 'O texto do recadinho não parece combinar com o tipo selecionado (Amizade, Familiar, Flerte ou Romance).',
+      gentleSuggestion: 'Ajuste o texto ou escolha o tipo de recadinho que corresponde à sua intenção com transparência.',
+    },
     MODERATION_UNAVAILABLE_QUARANTINE: {
       privateMessage: 'A revisão de segurança está temporariamente indisponível. O recado permanece retido neste aparelho.',
       gentleSuggestion: 'Aguarde alguns instantes e tente enviar novamente enquanto o círculo estiver ativo.',
@@ -271,6 +297,10 @@ const FEEDBACK_COPY: Record<
       privateMessage: 'This note was not sent. Romantic messages are not available for this contact.',
       gentleSuggestion: 'You can still send a kind, strictly friendly note.',
     },
+    CATEGORY_CONTENT_MISMATCH: {
+      privateMessage: 'The message content does not match the selected note type (Friendship, Family, Flirt, or Romance).',
+      gentleSuggestion: 'Edit your note or select the note type that transparently matches your intention.',
+    },
     MODERATION_UNAVAILABLE_QUARANTINE: {
       privateMessage: 'Safety review is temporarily unavailable. Your note stays on your device and was not sent.',
       gentleSuggestion: 'Please wait a moment and try again while the circle is still open.',
@@ -306,6 +336,7 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
         normalizedText,
         graphemeCount,
         positiveContentKind: 'NEUTRAL',
+        detectedTone: 'FRIENDLY_OR_FAMILY',
         reasonCode: 'MODERATION_UNAVAILABLE_QUARANTINE',
         privateMessage: copy.privateMessage,
         gentleSuggestion: copy.gentleSuggestion,
@@ -321,6 +352,7 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
         normalizedText,
         graphemeCount,
         positiveContentKind: 'NEUTRAL',
+        detectedTone: 'FRIENDLY_OR_FAMILY',
         reasonCode: 'EMPTY_OR_TOO_LONG',
         privateMessage: copy.privateMessage,
         gentleSuggestion: copy.gentleSuggestion,
@@ -337,6 +369,7 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
           normalizedText,
           graphemeCount,
           positiveContentKind: 'NEUTRAL',
+          detectedTone: 'FRIENDLY_OR_FAMILY',
           reasonCode: 'PERSONAL_DATA_EXPOSURE',
           privateMessage: copy.privateMessage,
           gentleSuggestion: copy.gentleSuggestion,
@@ -354,6 +387,7 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
           normalizedText,
           graphemeCount,
           positiveContentKind: 'NEUTRAL',
+          detectedTone: 'FRIENDLY_OR_FAMILY',
           reasonCode: 'EXTERNAL_LINK_OR_CONTACT',
           privateMessage: copy.privateMessage,
           gentleSuggestion: copy.gentleSuggestion,
@@ -365,6 +399,7 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
 
     const folded = foldForInspection(normalizedText);
     const variants = buildInspectionVariants(folded);
+    const detectedTone = detectNoteTone(variants);
 
     for (const rule of POLICY_RULES) {
       if (rule.patterns.some((re) => variants.some((v) => re.test(v)))) {
@@ -374,6 +409,7 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
           normalizedText,
           graphemeCount,
           positiveContentKind: 'NEUTRAL',
+          detectedTone,
           reasonCode: rule.reasonCode,
           privateMessage: copy.privateMessage,
           gentleSuggestion: copy.gentleSuggestion,
@@ -383,20 +419,44 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
       }
     }
 
-    // Regra contextual: proibir conteúdo romântico em Laços de Amizade ou contra quem já está em Laço de Romance exclusivo
-    if (input.context?.disallowRomanticContent) {
-      if (ROMANTIC_CONTENT_PATTERNS.some((re) => variants.some((v) => re.test(v)))) {
-        const reasonCode: ModerationReasonCode =
-          input.context.romanticRestrictionContext === 'EXCLUSIVE_ROMANCE_PROTECTION'
-            ? 'RECIPIENT_IN_EXCLUSIVE_ROMANCE_BOND'
-            : 'ROMANTIC_CONTENT_NOT_ALLOWED_IN_FRIENDSHIP';
-        const copy = FEEDBACK_COPY[input.locale][reasonCode];
+    // Regra contextual: proibir conteúdo romântico/flerte em Laços de Amizade ou contra quem já está em Laço de Romance exclusivo
+    if (input.context?.disallowRomanticContent && (detectedTone === 'ROMANCE' || detectedTone === 'FLIRT')) {
+      const reasonCode: ModerationReasonCode =
+        input.context.romanticRestrictionContext === 'EXCLUSIVE_ROMANCE_PROTECTION'
+          ? 'RECIPIENT_IN_EXCLUSIVE_ROMANCE_BOND'
+          : 'ROMANTIC_CONTENT_NOT_ALLOWED_IN_FRIENDSHIP';
+      const copy = FEEDBACK_COPY[input.locale][reasonCode];
+      return {
+        decision: 'HOLD',
+        normalizedText,
+        graphemeCount,
+        positiveContentKind: 'NEUTRAL',
+        detectedTone,
+        reasonCode,
+        privateMessage: copy.privateMessage,
+        gentleSuggestion: copy.gentleSuggestion,
+        canRequestHumanReview: true,
+        engine: 'hybrid_local_v1',
+      };
+    }
+
+    // Checagem semântica pela IA/Moderação: o texto combina com o tipo de recadinho declarado pelo usuário?
+    if (input.context?.enforceSemanticCategoryCheck && input.context.declaredCategory) {
+      const declared = input.context.declaredCategory;
+      const disguisedRomanticAsFriendlyOrFamily =
+        (declared === 'FRIENDSHIP' || declared === 'FAMILY') &&
+        (detectedTone === 'ROMANCE' || detectedTone === 'FLIRT');
+      const disguisedRomanceAsFlirt = declared === 'FLIRT' && detectedTone === 'ROMANCE';
+
+      if (disguisedRomanticAsFriendlyOrFamily || disguisedRomanceAsFlirt) {
+        const copy = FEEDBACK_COPY[input.locale].CATEGORY_CONTENT_MISMATCH;
         return {
           decision: 'HOLD',
           normalizedText,
           graphemeCount,
           positiveContentKind: 'NEUTRAL',
-          reasonCode,
+          detectedTone,
+          reasonCode: 'CATEGORY_CONTENT_MISMATCH',
           privateMessage: copy.privateMessage,
           gentleSuggestion: copy.gentleSuggestion,
           canRequestHumanReview: true,
@@ -410,6 +470,7 @@ export class HybridLocalModerationProvider implements ModerationProviderPort {
       normalizedText,
       graphemeCount,
       positiveContentKind: classifyPositiveCareContent(normalizedText),
+      detectedTone,
       canRequestHumanReview: false,
       engine: 'hybrid_local_v1',
     };

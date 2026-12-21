@@ -17,6 +17,7 @@ import { BondsService } from '../modules/bonds/bondsService.ts';
 import { DetailMediaService, LocalDeterministicMediaInspector } from '../modules/media/mediaService.ts';
 import { HybridLocalModerationProvider } from '../modules/moderation/moderationService.ts';
 import { CircleService } from '../modules/presence/circleService.ts';
+import { BusinessRulesRegistry } from '../modules/rules/rulesEngine.ts';
 import { SafetyAndDsarService } from '../modules/safety/safetyAndDsarService.ts';
 import { SystemClock, type ClockPort, type PresenceStorePort, type StoragePort } from '../ports/repositories.ts';
 
@@ -26,6 +27,7 @@ export interface ApiRuntime {
   bondsService: BondsService;
   mediaService: DetailMediaService;
   safetyService: SafetyAndDsarService;
+  rulesRegistry: BusinessRulesRegistry;
   storage: StoragePort;
   presence: PresenceStorePort;
   moderation: HybridLocalModerationProvider;
@@ -105,12 +107,33 @@ export function createNapkinNoteApi(options?: {
 
   let acceptingNewCircleEntries = true;
 
+  const rulesRegistry = new BusinessRulesRegistry({
+    audit,
+    getNowMs: () => clock.nowMs(),
+  });
+
+  // Invariante de segurança protegido: não pode ser removido ou desativado via catálogo de regras
+  rulesRegistry.registerRule(
+    {
+      id: 'safety-invariant-no-bypass',
+      name: 'Proteção obrigatória 18+, moderação e bloqueios',
+      scope: 'NOTE_SEND',
+      priority: 1,
+      enabled: true,
+      safetyInvariant: true,
+      description: 'Garante que alterações de regras de negócio nunca contornem proteção 18+, bloqueios ou moderação.',
+      evaluate: () => ({ allowed: true }),
+    },
+    'system-bootstrap',
+  );
+
   const bondsService = new BondsService({
     storage,
     moderation,
     clock,
     config,
     audit,
+    rulesRegistry,
   });
 
   const circleService = new CircleService({
@@ -290,6 +313,7 @@ export function createNapkinNoteApi(options?: {
     bondsService,
     mediaService,
     safetyService,
+    rulesRegistry,
     storage,
     presence,
     moderation,

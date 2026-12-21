@@ -183,6 +183,7 @@ paths:
                 senderSessionId: { type: string }
                 recipientSessionId: { type: string }
                 kind: { type: string, enum: [FIRST_NOTE, REPLY] }
+                category: { type: string, enum: [FRIENDSHIP, FAMILY, FLIRT, ROMANCE] }
                 body: { type: string, minLength: 1, maxLength: 720 }
                 locale: { type: string, enum: [pt-BR, en-US] }
       responses:
@@ -312,6 +313,20 @@ paths:
       responses:
         '200':
           description: Plantinha fortalecida e pontos privados atualizados
+
+  /v1/bonds/flirt-progress/{targetAccountId}:
+    get:
+      tags: [Bonds]
+      summary: Consultar barrinha de progressão de flerte (para o próprio usuário ou quem flerta/quer flertar com ele, sem expor nomes ou mensagens de terceiros)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: targetAccountId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Estado da barrinha de progressão de flerte e vagas de candidatura
 
 components:
   securitySchemes:

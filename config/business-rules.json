@@ -1,0 +1,43 @@
+{
+  "version": "2026-12-21-v1",
+  "description": "Catálogo configurável de regras de negócio da Napkin Note. Pode ser ajustado, estendido ou revertido com auditoria sem alterar o núcleo do sistema.",
+  "bonds": {
+    "casualScheduleDays": [7, 7, 15, 15, 15],
+    "min15dRenewalsForFriendship": 1,
+    "min15dRenewalsForRomance": 3,
+    "friendshipRenewalDays": 30,
+    "romanceRenewalDays": 30,
+    "romanceExclusiveOneToOne": true,
+    "maxFlirtCandidates": 3
+  },
+  "noteCategories": {
+    "enabledCategories": ["FRIENDSHIP", "FAMILY", "FLIRT", "ROMANCE"],
+    "allowedInFriendshipBond": ["FRIENDSHIP", "FAMILY"],
+    "allowedInCasualWithoutMutualFlirt": ["FRIENDSHIP", "FAMILY", "FLIRT"],
+    "allowedInCasualWithMutualFlirt": ["FRIENDSHIP", "FAMILY", "FLIRT"],
+    "allowedInRomanceBond": ["FRIENDSHIP", "FAMILY", "FLIRT", "ROMANCE"],
+    "allowedTowardsExclusiveRomancePartnerByThirdParty": ["FRIENDSHIP", "FAMILY"],
+    "enforceSemanticCategoryCheck": true
+  },
+  "garden": {
+    "initialVitality": 60,
+    "maxScoredWateringsPerDay": 3,
+    "pointsBaseNote": 4,
+    "pointsPositiveContentBonus": 3,
+    "pointsReciprocityBonus": 3,
+    "pointsPositiveReaction": 5,
+    "pointsFriendshipRenewal": 8,
+    "pointsRomanceCelebration": 10,
+    "vitalityGainPerNote": 12,
+    "vitalityGainPerReaction": 8,
+    "inactivityGraceDays": 3,
+    "inactivityDecayPerDay": 8,
+    "needsWateringThreshold": 40,
+    "stageThresholds": {
+      "SEMENTE": 0,
+      "BROTO": 25,
+      "FLOR": 60,
+      "FRUTO": 100
+    }
+  }
+}

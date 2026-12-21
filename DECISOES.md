@@ -75,6 +75,15 @@
   4. **Flerte / Candidatos a Laço de Romance:** limite máximo de **3 contatos ativos em flerte** por usuário (somente sem Laço de Romance ativo). A sinalização discreta (`1`, `2` ou `3` candidatos — sem expor conteúdo nem identidades) aparece **exclusivamente em Laços Casuais entre usuários que estão flertando mutuamente**, antes da concretização de um Laço de Romance.
   5. **Gamificação "Regar a Plantinha do Relacionamento":** privada ao par e ao progresso pessoal (sem rankings públicos, sem curtidas públicas e sem qualquer vínculo com reflexões cristãs). Estágios: `SEMENTE` → `BROTO` → `FLOR` → `FRUTO`. Fortalece com recadinhos gentis (com teto diário anti-spam), conteúdo positivo (gratidão, encorajamento, celebração), reciprocidade e reconhecimento privado positivo de quem recebe; enfraquece gradualmente em vitalidade quando há ausência de recadinhos mútuos.
 
+### ADR-008: Barrinhas de Progressão, 4 Tipos de Recadinho com Checagem Semântica e Motor Plugável de Regras
+- **Status:** Aprovada pelo proprietário em 2026-12-21.
+- **Regras vinculantes:**
+  1. **Barrinhas de progressão (`0%–100%`):**
+     - **Flerte:** visível para quem está flertando e para quem flerta ou deseja flertar com esse usuário (sem expor conteúdo nem identidades de terceiros).
+     - **Amizade e Romance:** visíveis exclusivamente para os envolvidos em cada laço, exibindo estágio da plantinha, vitalidade e prazo até a renovação/celebração.
+  2. **Escolha do tipo de recadinho no envio:** todo recadinho declara sua categoria (`FRIENDSHIP` Amizade, `FAMILY` Familiar, `FLIRT` Flerte ou `ROMANCE` Romance). A moderação/IA valida tanto a permissão da categoria no laço quanto a coerência semântica do texto (`CATEGORY_CONTENT_MISMATCH`), impedindo burlas.
+  3. **Motor Configurável e Plugável de Regras (`config/business-rules.json` + `BusinessRulesRegistry`):** permite adicionar, alterar, desativar, remover e reverter regras e parâmetros de negócio de forma prática e auditada a qualquer momento, protegendo invariantes de segurança (`safetyInvariant: true`) contra remoção acidental.
+
 ---
 
 ## 3. Decisões Pendentes de Confirmação do Proprietário (Gates antes de Produção)

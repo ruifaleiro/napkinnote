@@ -16,6 +16,8 @@ const requiredFiles = [
   'db/migrations/0001_initial_schema.sql',
   'db/migrations/0002_bonds_lifecycle_and_garden.sql',
   'docs/product/MODELO_LACOS_E_GAMIFICACAO.md',
+  'config/business-rules.json',
+  'docs/architecture/MOTOR_DE_REGRAS.md',
   'compliance/matriz.csv',
   'compliance/PRONTIDAO_BRASIL.md',
   'compliance/PRONTIDAO_EUA.md',

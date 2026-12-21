@@ -27,5 +27,12 @@
   "plantStageBloom": "Bloom",
   "plantStageFruit": "Fruit",
   "plantNeedsWateringHint": "Your little plant misses a kind note.",
-  "romanceCelebrationTitle": "Time to celebrate this Romance Bond!"
+  "romanceCelebrationTitle": "Time to celebrate this Romance Bond!",
+  "noteCategoryFriendship": "Friendship",
+  "noteCategoryFamily": "Family",
+  "noteCategoryFlirt": "Flirt",
+  "noteCategoryRomance": "Romance",
+  "progressBarFlirtLabel": "Flirt Progress",
+  "progressBarFriendshipLabel": "Friendship Progress",
+  "progressBarRomanceLabel": "Romance Progress"
 }

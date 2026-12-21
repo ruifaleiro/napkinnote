@@ -1,7 +1,7 @@
 # STATUS.md — Continuidade Operacional da Napkin Note
 
-> Última atualização: 2026-12-20
-> Marcos concluídos: **Etapa 1 concluída** + **Frentes independentes das Etapas 3, 4, 5 e 6 implementadas e testadas localmente**
+> Última atualização: 2026-12-21
+> Marcos concluídos: **Etapa 1 concluída** + **Frentes independentes das Etapas 3, 4, 5 e 6 + ADR-007/ADR-008 (3 Laços, Plantinha, Barrinhas, 4 Categorias com Checagem IA e Motor Plugável de Regras)**
 > Lançamento em produção (Brasil e todos os mercados EUA): **BLOQUEADO** (ver `compliance/PRONTIDAO_BRASIL.md` e `compliance/PRONTIDAO_EUA.md`)
 
 ---
@@ -20,7 +20,8 @@ Legenda oficial (Prompt Mestre §1): `implementado e testado` | `implementado se
 | Protocolo BLE (Ed25519 + X25519 + HKDF-SHA256 + AES-256-GCM + Fragmentação GATT MTU 23B) | `implementado e testado` | `packages/ble-protocol/test/ble-protocol.test.ts`. |
 | Transporte BLE instrumentado (`SimulatedBleAirAdapter`) | `simulado` | Separado explicitamente dos adaptadores reais; **não substitui** prova física da Etapa 2. |
 | Backend Círculo + Presença TTL + Moderação PT-BR/EN-US fail-closed + Auditoria tamper-evident | `implementado e testado` | `services/api/test/api.slice1.test.ts` + benchmark `scripts/eval-moderation.ts` (40 casos sintéticos). |
-| Backend Laços (Casual 7d→7d→15d×3, Amizade 30d sem romance, Romance 30d exclusivo 1:1, flerte 1–3 e Plantinha) (`bondsService.ts`) | `implementado e testado` | Validado em `stage3-4-critical-scenarios.test.ts` e `bonds-lifecycle-and-garden.test.ts` + migration `0002_bonds_lifecycle_and_garden.sql` (`implementado sem teste`). |
+| Backend Laços (Casual 7d→7d→15d×3, Amizade 30d sem romance, Romance 30d exclusivo 1:1, flerte 1–3, Plantinha e 3 Barrinhas de Progressão) (`bondsService.ts`) | `implementado e testado` | Validado em `stage3-4-critical-scenarios.test.ts`, `bonds-lifecycle-and-garden.test.ts` e `rules-engine-categories-and-bars.test.ts` + migration `0002_bonds_lifecycle_and_garden.sql` (`implementado sem teste`). |
+| Motor Plugável de Regras de Negócio (`config/business-rules.json` + `rulesEngine.ts`) e 4 Categorias de Recadinho com Checagem Semântica IA | `implementado e testado` | Adicionar, alterar, desativar, retirar e reverter regras em runtime com auditoria e proteção de invariantes de segurança (`rules-engine-categories-and-bars.test.ts`). |
 | Pipeline Foto de Detalhe em Quarentena (`mediaService.ts`) | `implementado e testado` | Remoção binária real de chunks EXIF/tEXt/APP1/COM + rejeição de rosto + acesso temporário assinado revogado pós-bloqueio. Inspetor facial local é `simulado` (sem base biométrica). |
 | Proteção, Denúncias, Recursos sem entrega tardia, DSAR e Restauração Anti-Ressurreição (`safetyAndDsarService.ts`) | `implementado e testado` | Protocolos reais `NN-RPT-*`/`NN-APL-*`, evidência cifrada AES-256-GCM, `PARTIALLY_RETAINED_LEGAL` e tombstones validados em `stage3-4-critical-scenarios.test.ts`. |
 | Painel Administrativo Isolado (`apps/admin`) com MFA TOTP RFC 6238 e RBAC segregado | `implementado e testado` | Segregação `MODERATOR` vs `SPECIALIST_CHILD_SAFETY` vs `AUDITOR` vs `INFRA` + interruptor de suspensão de novas entradas validado em HTTP real. |
