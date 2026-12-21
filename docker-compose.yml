@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: napkin-note-postgres-local
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: napkin_note_dev
+      POSTGRES_USER: napkin_dev
+      POSTGRES_PASSWORD: change_me_local_only
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ./db/migrations/0001_initial_schema.sql:/docker-entrypoint-initdb.d/0001_initial_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U napkin_dev -d napkin_note_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: napkin-note-redis-local
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

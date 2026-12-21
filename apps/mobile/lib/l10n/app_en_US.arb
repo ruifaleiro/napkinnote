@@ -1,0 +1,21 @@
+{
+  "@@locale": "en_US",
+  "appTitle": "Napkin Note",
+  "tagline": "A little note for you!",
+  "welcomeSubtitle": "A kind word can brighten the day of someone nearby.",
+  "faithTransparency": "The love of Christ inspires this space. People of all beliefs are welcome.",
+  "tabCircle": "Circle",
+  "tabNotes": "Notes",
+  "tabBonds": "Bonds",
+  "tabProfile": "Profile",
+  "circleOrderingNotice": "Order does not indicate distance. End your participation to leave the list.",
+  "circleEmptyState": "The circle is quiet right now. You can come back later.",
+  "circleProximityUncertain": "We could not confirm proximity.",
+  "pausePresenceAction": "Pause my presence",
+  "leaveCircleAction": "Leave the circle",
+  "noteModerationDisclosure": "Your note goes through safety review before being sent over Bluetooth.",
+  "deliveredNotReadNotice": "The other phone confirmed Bluetooth delivery. This does not mean they have read it.",
+  "blockOrReportAction": "Block or report",
+  "devotionalTitle": "A pause for the heart",
+  "devotionalSubtitle": "Optional, private Christian reflection. You can explore it without sharing your beliefs."
+}

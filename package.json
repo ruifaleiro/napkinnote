@@ -1,0 +1,24 @@
+{
+  "name": "napkin-note-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Napkin Note — Rede de encontros locais por proximidade BLE com propósito cristão acolhedor",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev:api": "node --experimental-strip-types services/api/src/server.ts",
+    "demo:slice1": "node --experimental-strip-types scripts/demo-slice1.ts",
+    "test": "node --experimental-strip-types --test packages/ble-protocol/test/*.test.ts services/api/test/*.test.ts",
+    "test:ble": "node --experimental-strip-types --test packages/ble-protocol/test/*.test.ts",
+    "test:api": "node --experimental-strip-types --test services/api/test/*.test.ts",
+    "check:secrets": "node --experimental-strip-types scripts/check-secrets.ts",
+    "check:contracts": "node --experimental-strip-types scripts/check-contracts.ts"
+  },
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/admin"
+  ]
+}

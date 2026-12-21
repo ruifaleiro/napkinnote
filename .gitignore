@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.dart_tool/
+build/
+.pub-cache/
+
+# Environment & Secrets (never commit real secrets)
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+
+# Build & Coverage
+dist/
+coverage/
+*.tsbuildinfo
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

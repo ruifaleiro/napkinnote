@@ -1,0 +1,305 @@
+openapi: 3.1.0
+info:
+  title: Napkin Note API
+  version: 1.0.0-slice1
+  description: >
+    Contrato REST v1 da Napkin Note. Apoia autenticação, entrada consentida no Círculo,
+    presença efêmera por área aproximada, revisão/moderação de texto com autorização
+    Ed25519 de uso único para entrega real via BLE, recibos idempotentes, bloqueios
+    bidirecionais e proteção da comunidade.
+    Nota de privacidade: o corpo de recados temporários do Círculo não é armazenado em
+    logs, filas genéricas ou histórico permanente.
+servers:
+  - url: http://127.0.0.1:3000
+    description: Desenvolvimento local
+tags:
+  - name: System
+  - name: Circle
+  - name: Notes
+  - name: Safety
+paths:
+  /v1/health:
+    get:
+      tags: [System]
+      summary: Verificação de saúde e estado dos adaptadores
+      responses:
+        '200':
+          description: Serviço operacional
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, region, adapters, datingModeEnabled, timestamp]
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  region: { type: string }
+                  adapters:
+                    type: object
+                    properties:
+                      storage: { type: string }
+                      presence: { type: string }
+                      moderation: { type: string }
+                  datingModeEnabled: { type: boolean }
+                  timestamp: { type: string, format: date-time }
+
+  /v1/keys/signing:
+    get:
+      tags: [System]
+      summary: Chave pública Ed25519 ativa para revalidação local de autorizações BLE
+      responses:
+        '200':
+          description: Chave pública atual
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keyId, algorithm, publicKeyPem]
+                properties:
+                  keyId: { type: string }
+                  algorithm: { type: string, const: Ed25519 }
+                  publicKeyPem: { type: string }
+
+  /v1/circle/sessions:
+    post:
+      tags: [Circle]
+      summary: Iniciar sessão consentida no Círculo (presença inicia desligada)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approximateCellId, bleEphemeralPublicKeyBase64, explicitPresenceConsent]
+              properties:
+                approximateCellId:
+                  type: string
+                  description: Célula geográfica aproximada calculada localmente no aparelho (sem coordenadas exatas)
+                  minLength: 4
+                  maxLength: 32
+                bleEphemeralPublicKeyBase64:
+                  type: string
+                  description: Chave pública efêmera X25519 (SPKI DER em base64) gerada para esta sessão
+                explicitPresenceConsent:
+                  type: boolean
+                  const: true
+      responses:
+        '201':
+          description: Sessão criada com token BLE rotativo opaco
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CircleSessionResponse'
+        '403':
+          description: Conta inelegível (ex. idade 18+ não verificada ou consentimento pendente)
+
+  /v1/circle/sessions/{sessionId}/heartbeat:
+    post:
+      tags: [Circle]
+      summary: Renovar presença em primeiro plano e rotacionar token BLE quando necessário
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approximateCellId, foreground]
+              properties:
+                approximateCellId: { type: string }
+                foreground: { type: boolean }
+      responses:
+        '200':
+          description: Presença renovada
+        '409':
+          description: Sessão expirada ou pausada
+
+  /v1/circle/sessions/{sessionId}:
+    delete:
+      tags: [Circle]
+      summary: Pausar ou encerrar presença imediatamente (invalida convites e limpa recados temporários)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Sessão encerrada imediatamente
+
+  /v1/circle/nearby:
+    post:
+      tags: [Circle]
+      summary: Resolver perfis elegíveis descobertos por BLE na mesma área aproximada (ordem neutra)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId, observedBleTokens]
+              properties:
+                sessionId: { type: string }
+                observedBleTokens:
+                  type: array
+                  items: { type: string }
+                  maxItems: 50
+      responses:
+        '200':
+          description: Lista neutra sem distância, mapa ou RSSI
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [peers, orderingNote]
+                properties:
+                  orderingNote: { type: string }
+                  peers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NearbyPeer'
+
+  /v1/notes/authorize:
+    post:
+      tags: [Notes]
+      summary: Validar elegibilidade, regras de contato e moderar texto antes do envio BLE
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messageId, senderSessionId, recipientSessionId, kind, body, locale]
+              properties:
+                messageId: { type: string, format: uuid }
+                senderSessionId: { type: string }
+                recipientSessionId: { type: string }
+                kind: { type: string, enum: [FIRST_NOTE, REPLY] }
+                body: { type: string, minLength: 1, maxLength: 720 }
+                locale: { type: string, enum: [pt-BR, en-US] }
+      responses:
+        '200':
+          description: Resultado da triagem (APPROVED com token Ed25519 ou HELD com orientação)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteAuthorizationResult'
+
+  /v1/notes/receipts:
+    post:
+      tags: [Notes]
+      summary: Confirmar recebimento pelo aparelho destinatário e consumir token de uso único
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [authorizationId, messageId, recipientSessionId, bodySha256]
+              properties:
+                authorizationId: { type: string }
+                messageId: { type: string, format: uuid }
+                recipientSessionId: { type: string }
+                bodySha256: { type: string }
+      responses:
+        '200':
+          description: Recibo confirmado (não indica leitura)
+        '409':
+          description: Autorização já consumida, expirada, alterada ou bloqueada
+
+  /v1/notes/decline:
+    post:
+      tags: [Notes]
+      summary: Recusar primeiro recado silenciosamente (impede nova tentativa sem avisar remetente)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messageId, recipientSessionId]
+              properties:
+                messageId: { type: string, format: uuid }
+                recipientSessionId: { type: string }
+      responses:
+        '200':
+          description: Recusa registrada silenciosamente
+
+  /v1/safety/blocks:
+    post:
+      tags: [Safety]
+      summary: Bloqueio bidirecional silencioso (fonte de verdade no banco persistente)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetSessionId]
+              properties:
+                targetSessionId: { type: string }
+      responses:
+        '201':
+          description: Bloqueio registrado
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    CircleSessionResponse:
+      type: object
+      required: [sessionId, rotatingBleToken, tokenRotatesAt, heartbeatExpiresAt, sessionExpiresAt]
+      properties:
+        sessionId: { type: string }
+        rotatingBleToken: { type: string }
+        tokenRotatesAt: { type: string, format: date-time }
+        heartbeatExpiresAt: { type: string, format: date-time }
+        sessionExpiresAt: { type: string, format: date-time }
+    NearbyPeer:
+      type: object
+      required: [sessionId, nickname, avatarId, interests, sharedIntent, bleEphemeralPublicKeyBase64]
+      properties:
+        sessionId: { type: string }
+        nickname: { type: string }
+        avatarId: { type: string, enum: [nappi, notty, cacau, mel] }
+        interests: { type: array, items: { type: string } }
+        sharedIntent: { type: string, enum: [FRIENDSHIP, FRIENDSHIP_AND_DATING] }
+        bleEphemeralPublicKeyBase64: { type: string }
+    NoteAuthorizationResult:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [APPROVED, HELD, UNAVAILABLE] }
+        authorization:
+          type: object
+          properties:
+            authorizationId: { type: string }
+            messageId: { type: string }
+            senderSessionId: { type: string }
+            recipientSessionId: { type: string }
+            recipientBlePublicKeyBase64: { type: string }
+            bodySha256: { type: string }
+            issuedAt: { type: string, format: date-time }
+            expiresAt: { type: string, format: date-time }
+            keyId: { type: string }
+            signatureBase64: { type: string }
+        moderationFeedback:
+          type: object
+          properties:
+            reasonCode: { type: string }
+            privateMessage: { type: string }
+            gentleSuggestion: { type: string }
+            canRequestHumanReview: { type: boolean }

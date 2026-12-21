@@ -1,0 +1,35 @@
+name: Napkin Note CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-backend-and-ble-protocol:
+    name: Backend, Moderação, Protocolo BLE e Contratos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verificar ausência de segredos no repositório
+        run: npm run check:secrets
+
+      - name: Validar contratos OpenAPI, SQL e Design Tokens
+        run: npm run check:contracts
+
+      - name: Executar testes automatizados (BLE Protocol + API Slice 1)
+        run: npm test
+
+      - name: Executar demonstração E2E da Fatia 1
+        run: npm run demo:slice1

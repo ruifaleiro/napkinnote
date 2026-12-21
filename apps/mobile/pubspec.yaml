@@ -1,0 +1,29 @@
+name: napkin_note
+description: Napkin Note — Um recadinho pra você! / A little note for you!
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+# Política de SDKs no piloto (§7): ZERO rastreadores de terceiros, adtech ou analytics comportamental.
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_svg: ^2.0.10
+  flutter_secure_storage: ^9.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  generate: true
+  assets:
+    - assets/brand/Napkin_Note_06.svg
+    - assets/brand/Nappi.svg
+    - assets/brand/Notty.svg

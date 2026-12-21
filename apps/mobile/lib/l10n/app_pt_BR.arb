@@ -1,0 +1,21 @@
+{
+  "@@locale": "pt_BR",
+  "appTitle": "Napkin Note",
+  "tagline": "Um recadinho pra você!",
+  "welcomeSubtitle": "Uma palavra gentil pode mudar o dia de quem está por perto.",
+  "faithTransparency": "O amor de Cristo inspira este espaço. Pessoas de qualquer crença são bem-vindas.",
+  "tabCircle": "Círculo",
+  "tabNotes": "Recados",
+  "tabBonds": "Laços",
+  "tabProfile": "Perfil",
+  "circleOrderingNotice": "A ordem não indica distância. Para sair da lista, encerre sua participação.",
+  "circleEmptyState": "O círculo está quietinho. Você pode voltar mais tarde.",
+  "circleProximityUncertain": "Não conseguimos confirmar a proximidade.",
+  "pausePresenceAction": "Pausar minha presença",
+  "leaveCircleAction": "Sair do círculo",
+  "noteModerationDisclosure": "A mensagem passa por moderação antes do envio por Bluetooth.",
+  "deliveredNotReadNotice": "O celular confirmou a entrega por Bluetooth. Isso não significa que a pessoa já leu.",
+  "blockOrReportAction": "Bloquear ou denunciar",
+  "devotionalTitle": "Uma pausa para o coração",
+  "devotionalSubtitle": "Conteúdo cristão opcional e privado. Você pode experimentar sem compartilhar sua crença."
+}
