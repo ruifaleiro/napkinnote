@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="Napkin Note — Ícone de notificação carinha de capivara">
+  <!-- Versão monocromática minimalista inspirada na Nappi, otimizada para leitura em 24dp -->
+  <path fill="#FFFFFF" fill-rule="evenodd" d="
+    M21 31 C13 24 19 14 29 19 C32 21 34 23 35 25
+    C40 23 44 22 48 22 C52 22 56 23 61 25
+    C62 23 64 21 67 19 C77 14 83 24 75 31
+    C79 37 82 45 81 54 C80 71 66 80 48 80 C30 80 16 71 15 54 C14 45 17 37 21 31 Z
+    M33 44 A4.2 4.2 0 1 0 33 52.4 A4.2 4.2 0 1 0 33 44 Z
+    M63 44 A4.2 4.2 0 1 0 63 52.4 A4.2 4.2 0 1 0 63 44 Z
+    M48 50 C40 50 35 55 35 61 C35 67 41 71 48 71 C55 71 61 67 61 61 C61 55 56 50 48 50 Z
+    M43.5 56 A1.8 2.6 0 1 0 43.5 61.2 A1.8 2.6 0 1 0 43.5 56 Z
+    M52.5 56 A1.8 2.6 0 1 0 52.5 61.2 A1.8 2.6 0 1 0 52.5 56 Z
+  "/>
+</svg>
