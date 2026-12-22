@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../core/models/napkin_models.dart';
@@ -80,16 +79,37 @@ class CircleTab extends StatelessWidget {
           Text('Só aparecem pessoas elegíveis que aceitaram participar desta área.',
               style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Chip(
-              backgroundColor: const Color(0xFFDBF3E8),
-              label: Text(
-                'Visível • termina em ${controller.remainingSessionMinutes} min',
-                style: const TextStyle(color: NapkinTheme.successGreen, fontWeight: FontWeight.w700),
+          Row(
+            children: [
+              Chip(
+                backgroundColor: const Color(0xFFDBF3E8),
+                label: Text(
+                  'Visível • termina em ${controller.remainingSessionMinutes} min',
+                  style: const TextStyle(color: NapkinTheme.successGreen, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: controller.refreshNearbyPeersNow,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Atualizar'),
+              ),
+            ],
+          ),
+          if (controller.circleStatusBanner != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: NapkinTheme.supportLavender,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                controller.circleStatusBanner!,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ),
-          ),
+          ],
           const SizedBox(height: 12),
           if (controller.nearbyPeers.isEmpty) ...[
             Center(child: SvgPicture.asset('assets/brand/Nappi.svg', height: 110, semanticsLabel: 'Nappi')),
@@ -323,27 +343,35 @@ class _ComposeCircleNoteScreenState extends State<ComposeCircleNoteScreen> {
                       setState(() {
                         _status = NoteDeliveryStatus.reviewing;
                         _statusMessage =
-                            'Consultando canal Bluetooth em primeiro plano (sem fallback em nuvem)...';
+                            'Revisando segurança e enviando pelo Bluetooth direto (sem fallback em nuvem)...';
                       });
-                      Map<String, dynamic> delivery;
-                      try {
-                        delivery = await widget.controller.bleChannel.sendEncryptedEnvelope(
-                          targetBleTokenHex: widget.peer.sessionId,
-                          encryptedEnvelopeBytes: Uint8List(0),
-                        );
-                      } catch (_) {
-                        delivery = const {
-                          'state': 'UNCONFIRMED',
-                          'reason': 'BLE_CHANNEL_UNAVAILABLE',
-                        };
-                      }
+                      final outcome = await widget.controller.sendCircleNoteToPeer(
+                        peer: widget.peer,
+                        category: _selectedCategory,
+                        body: _textCtrl.text.trim(),
+                      );
                       if (!context.mounted) return;
-                      final delivered = delivery['state'] == 'DELIVERED_TO_DEVICE';
+                      setState(() => _statusMessage = null);
+
+                      if (outcome.state == 'HELD' && outcome.moderationFeedback != null) {
+                        setState(() => _status = NoteDeliveryStatus.held);
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ModerationHeldScreen(
+                              controller: widget.controller,
+                              circleSessionId: widget.controller.activeCircleSessionId ?? 'circle-session',
+                              feedback: outcome.moderationFeedback!,
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+
+                      final delivered = outcome.state == 'DELIVERED_TO_DEVICE';
                       setState(() {
                         _status = delivered
                             ? NoteDeliveryStatus.deliveredToDevice
                             : NoteDeliveryStatus.unconfirmed;
-                        _statusMessage = null;
                       });
                       await Navigator.of(context).push(
                         MaterialPageRoute(
@@ -352,9 +380,7 @@ class _ComposeCircleNoteScreenState extends State<ComposeCircleNoteScreen> {
                             deliveredToDevice: delivered,
                             isReply: false,
                             preferReadableNoteFont: widget.controller.preferReadableNoteFont,
-                            unconfirmedReason: delivered
-                                ? null
-                                : 'Canal BLE não confirmou recebimento (${delivery['reason'] ?? 'UNCONFIRMED'}). Sem reenvio automático e sem envio pela nuvem.',
+                            unconfirmedReason: delivered ? null : outcome.reason,
                           ),
                         ),
                       );

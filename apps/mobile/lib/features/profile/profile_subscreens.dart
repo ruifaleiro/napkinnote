@@ -222,7 +222,7 @@ class _ServerDiagnosticsScreenState extends State<ServerDiagnosticsScreen> {
   }
 
   Future<void> _testConnection() async {
-    widget.controller.apiClient.baseUrl = _urlCtrl.text.trim();
+    await widget.controller.saveApiBaseUrl(_urlCtrl.text.trim());
     widget.controller.apiClient.bearerToken =
         _tokenCtrl.text.trim().isEmpty ? null : _tokenCtrl.text.trim();
     final health = await widget.controller.checkApiHealth();

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../ble/ble_transport_channel.dart';
@@ -18,6 +21,19 @@ class ProtocolRecordModel {
   final String createdLabel;
 }
 
+class CircleSendOutcome {
+  const CircleSendOutcome({
+    required this.state,
+    this.moderationFeedback,
+    this.reason,
+  });
+
+  /// DELIVERED_TO_DEVICE | HELD | UNCONFIRMED
+  final String state;
+  final ModerationFeedbackModel? moderationFeedback;
+  final String? reason;
+}
+
 /// Controlador de estado local da aplicação Napkin Note.
 /// Regras estruturais preservadas:
 /// - Presença no Círculo SEMPRE inicia desligada (`CirclePresenceState.off`).
@@ -32,6 +48,8 @@ class NapkinAppController extends ChangeNotifier {
   })  : apiClient = apiClient ?? NapkinApiClient(),
         bleChannel = bleChannel ?? NativePlatformBleTransport(),
         _secureStorage = secureStorage ?? const FlutterSecureStorage();
+
+  static const String _defaultApproximateCellId = 'cell-br-piloto-local';
 
   final NapkinApiClient apiClient;
   final BleTransportChannel bleChannel;
@@ -51,6 +69,19 @@ class NapkinAppController extends ChangeNotifier {
   CirclePresenceState presenceState = CirclePresenceState.off;
   int remainingSessionMinutes = 0;
 
+  // Estado ao vivo da sessão do Círculo (API + BLE em primeiro plano)
+  String? activeCircleSessionId;
+  String? activeRotatingBleToken;
+  String? circleStatusBanner;
+  bool circleBusy = false;
+  int observedBleTokenCount = 0;
+  String _deviceAccountId = _generateRandomAccountId();
+
+  Timer? _circlePollTimer;
+  StreamSubscription<List<String>>? _scanSub;
+  StreamSubscription<Uint8List>? _incomingSub;
+  final Set<String> _observedBleTokens = <String>{};
+
   final List<NearbyPeerModel> nearbyPeers = <NearbyPeerModel>[];
   final List<CircleNoteModel> circleNotes = <CircleNoteModel>[];
   final List<BondModel> bonds = <BondModel>[];
@@ -61,18 +92,50 @@ class NapkinAppController extends ChangeNotifier {
   String? lastApiRegion;
   bool lastApiReachable = false;
 
+  static String _generateRandomAccountId() {
+    final rng = Random.secure();
+    final hex = List<String>.generate(12, (_) => rng.nextInt(16).toRadixString(16)).join();
+    return 'dev-phone-$hex';
+  }
+
+  static String _generateEphemeralPublicKeyStubBase64() {
+    final rng = Random.secure();
+    final bytes = Uint8List.fromList(List<int>.generate(44, (_) => rng.nextInt(256)));
+    return base64Encode(bytes);
+  }
+
   Future<void> loadLocalPreferences() async {
     try {
       final readable = await _secureStorage.read(key: 'pref_readable_font');
       final devotional = await _secureStorage.read(key: 'pref_local_devotional');
       final fifi = await _secureStorage.read(key: 'pref_fifi_sound');
+      final savedApiUrl = await _secureStorage.read(key: 'pref_dev_api_url');
+      final savedAccountId = await _secureStorage.read(key: 'pref_dev_account_id');
       if (readable != null) preferReadableNoteFont = readable == 'true';
       if (devotional != null) devotionalEnabledLocally = devotional == 'true';
       if (fifi != null) notificationSoundFifiEnabled = fifi != 'false';
+      if (savedApiUrl != null && savedApiUrl.trim().isNotEmpty) {
+        apiClient.baseUrl = savedApiUrl.trim();
+      }
+      if (savedAccountId != null && savedAccountId.trim().isNotEmpty) {
+        _deviceAccountId = savedAccountId.trim();
+      } else {
+        await _secureStorage.write(key: 'pref_dev_account_id', value: _deviceAccountId);
+      }
       notifyListeners();
     } catch (_) {
       // Em testes sem canal nativo de secure storage, mantém padrões seguros (tudo desligado).
     }
+  }
+
+  Future<void> saveApiBaseUrl(String url) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
+    apiClient.baseUrl = trimmed;
+    try {
+      await _secureStorage.write(key: 'pref_dev_api_url', value: trimmed);
+    } catch (_) {}
+    notifyListeners();
   }
 
   Future<void> _persistPref(String key, bool value) async {
@@ -127,25 +190,308 @@ class NapkinAppController extends ChangeNotifier {
     return result;
   }
 
-  void enterCircleWithExplicitConsent() {
-    presenceState = CirclePresenceState.active;
-    remainingSessionMinutes = 30;
+  /// Fluxo real de entrada consentida no Círculo:
+  /// 1) Solicita permissões nativas em contexto (Localização aproximada + Bluetooth)
+  /// 2) Inicia sessão na API e recebe token BLE opaco rotativo
+  /// 3) Inicia anúncio + varredura BLE em primeiro plano e consulta `/v1/circle/nearby`
+  Future<void> enterCircleWithExplicitConsent() async {
+    if (circleBusy) return;
+    circleBusy = true;
+    circleStatusBanner = 'Solicitando permissões e conectando ao Círculo...';
+    notifyListeners();
+
+    try {
+      final perm = await bleChannel.requestCirclePermissions();
+      final granted = perm['granted'] == true;
+      final btEnabled = perm['bluetoothEnabled'] == true;
+      if (!granted) {
+        circleStatusBanner =
+            'Permissão de Bluetooth/Localização aproximada necessária para descobrir pessoas por perto.';
+      } else if (!btEnabled) {
+        circleStatusBanner = 'Ative o Bluetooth do celular para aparecer no Círculo.';
+      }
+
+      // Garante conta de teste no servidor de desenvolvimento (se alcançável)
+      if (apiClient.bearerToken == null || apiClient.bearerToken!.isEmpty) {
+        await apiClient.bootstrapDevAccount(
+          accountId: _deviceAccountId,
+          nickname: nickname.isEmpty ? 'Participante' : nickname,
+          avatar: selectedAvatar,
+        );
+      }
+
+      final startRes = await apiClient.startCircleSession(
+        approximateCellId: _defaultApproximateCellId,
+        bleEphemeralPublicKeyBase64: _generateEphemeralPublicKeyStubBase64(),
+      );
+
+      presenceState = CirclePresenceState.active;
+      remainingSessionMinutes = 30;
+
+      if (startRes.ok && startRes.sessionId != null && startRes.rotatingBleToken != null) {
+        activeCircleSessionId = startRes.sessionId;
+        activeRotatingBleToken = startRes.rotatingBleToken;
+        lastApiReachable = true;
+        circleStatusBanner = granted && btEnabled
+            ? 'Bluetooth em primeiro plano ativo • buscando aparelhos próximos...'
+            : (circleStatusBanner ?? 'Sessão conectada na API • ative Bluetooth e permissões.');
+
+        try {
+          await bleChannel.startForegroundAdvertising(startRes.rotatingBleToken!);
+        } catch (_) {
+          circleStatusBanner =
+              'Sessão conectada na API, mas o rádio Bluetooth não pôde anunciar neste aparelho.';
+        }
+
+        _startBleSubscriptionsAndPolling();
+        await refreshNearbyPeersNow();
+      } else {
+        lastApiReachable = false;
+        circleStatusBanner = startRes.errorMessage ??
+            'Não foi possível conectar à API (${apiClient.baseUrl}). Confira o Wi-Fi em Perfil → Diagnóstico.';
+      }
+    } finally {
+      circleBusy = false;
+      notifyListeners();
+    }
+  }
+
+  void _startBleSubscriptionsAndPolling() {
+    _stopBleSubscriptionsAndPolling();
+
+    try {
+      _scanSub = bleChannel.observeNearbyOpaqueTokens().listen((tokens) {
+        _observedBleTokens
+          ..clear()
+          ..addAll(tokens);
+        observedBleTokenCount = _observedBleTokens.length;
+        notifyListeners();
+        refreshNearbyPeersNow();
+      }, onError: (_) {});
+    } catch (_) {}
+
+    try {
+      _incomingSub = bleChannel.observeIncomingEnvelopes().listen((bytes) {
+        _handleIncomingBleEnvelope(bytes);
+      }, onError: (_) {});
+    } catch (_) {}
+
+    _circlePollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      refreshNearbyPeersNow();
+    });
+  }
+
+  void _stopBleSubscriptionsAndPolling() {
+    _circlePollTimer?.cancel();
+    _circlePollTimer = null;
+    _scanSub?.cancel();
+    _scanSub = null;
+    _incomingSub?.cancel();
+    _incomingSub = null;
+  }
+
+  Future<void> refreshNearbyPeersNow() async {
+    final sessionId = activeCircleSessionId;
+    if (sessionId == null || presenceState != CirclePresenceState.active) return;
+
+    final snap = await bleChannel.getObservedTokensSnapshot();
+    if (snap.isNotEmpty) {
+      _observedBleTokens.addAll(snap);
+      observedBleTokenCount = _observedBleTokens.length;
+    }
+
+    final rotatedToken = await apiClient.heartbeatCircleSession(
+      sessionId: sessionId,
+      approximateCellId: _defaultApproximateCellId,
+    );
+    if (rotatedToken != null && rotatedToken != activeRotatingBleToken) {
+      activeRotatingBleToken = rotatedToken;
+      try {
+        await bleChannel.startForegroundAdvertising(rotatedToken);
+      } catch (_) {}
+    }
+
+    if (_observedBleTokens.isEmpty) {
+      circleStatusBanner = 'Bluetooth ativo • aguardando outro aparelho da Napkin Note por perto...';
+      notifyListeners();
+      return;
+    }
+
+    final discovered = await apiClient.discoverNearbyPeers(
+      sessionId: sessionId,
+      observedBleTokens: _observedBleTokens.toList(growable: false),
+    );
+    final filtered = discovered
+        .where((p) => !locallyBlockedRefs.contains(p.sessionId) && !locallyBlockedRefs.contains(p.nickname))
+        .toList(growable: false);
+
+    nearbyPeers
+      ..clear()
+      ..addAll(filtered);
+
+    circleStatusBanner = filtered.isEmpty
+        ? 'Sinal BLE detectado (${_observedBleTokens.length} token), validando participação no mesmo Círculo...'
+        : '${filtered.length} pessoa(s) encontrada(s) por perto via Bluetooth!';
     notifyListeners();
   }
 
+  Future<CircleSendOutcome> sendCircleNoteToPeer({
+    required NearbyPeerModel peer,
+    required NoteCategory category,
+    required String body,
+    bool isReply = false,
+  }) async {
+    final senderSessionId = activeCircleSessionId;
+    if (senderSessionId == null) {
+      return const CircleSendOutcome(
+        state: 'UNCONFIRMED',
+        reason: 'Sessão do Círculo não está conectada à API.',
+      );
+    }
+
+    final messageId = 'note-${DateTime.now().microsecondsSinceEpoch}';
+    final auth = await apiClient.authorizeCircleNote(
+      messageId: messageId,
+      senderSessionId: senderSessionId,
+      recipientSessionId: peer.sessionId,
+      category: category,
+      body: body,
+      kind: isReply ? 'REPLY' : 'FIRST_NOTE',
+    );
+
+    if (auth.status == 'HELD') {
+      return CircleSendOutcome(
+        state: 'HELD',
+        moderationFeedback: auth.moderationFeedback,
+      );
+    }
+    if (auth.status != 'APPROVED' || auth.authorizationId == null || auth.bodySha256 == null) {
+      return CircleSendOutcome(
+        state: 'UNCONFIRMED',
+        reason: auth.errorMessage ?? 'Não foi possível autorizar o envio agora.',
+      );
+    }
+
+    final payloadJson = jsonEncode({
+      'v': 1,
+      'messageId': messageId,
+      'authorizationId': auth.authorizationId,
+      'bodySha256': auth.bodySha256,
+      'senderSessionId': senderSessionId,
+      'senderNickname': nickname.isEmpty ? 'Participante' : nickname,
+      'senderAvatar': selectedAvatar.name,
+      'category': NapkinApiClient.categoryToApi(category),
+      'isReply': isReply,
+      'body': body.trim(),
+    });
+    final payloadBytes = Uint8List.fromList(utf8.encode(payloadJson));
+
+    Map<String, dynamic> delivery;
+    try {
+      delivery = await bleChannel.sendEncryptedEnvelope(
+        targetBleTokenHex: peer.observedBleToken.isNotEmpty ? peer.observedBleToken : peer.sessionId,
+        encryptedEnvelopeBytes: payloadBytes,
+      );
+    } catch (_) {
+      delivery = const {'state': 'UNCONFIRMED', 'reason': 'BLE_CHANNEL_UNAVAILABLE'};
+    }
+
+    if (delivery['state'] == 'DELIVERED_TO_DEVICE') {
+      return const CircleSendOutcome(state: 'DELIVERED_TO_DEVICE');
+    }
+
+    return CircleSendOutcome(
+      state: 'UNCONFIRMED',
+      reason:
+          'Entrega Bluetooth não confirmada (${delivery['reason'] ?? 'UNCONFIRMED'}). Sem envio automático pela nuvem.',
+    );
+  }
+
+  Future<void> _handleIncomingBleEnvelope(Uint8List bytes) async {
+    try {
+      final decoded = jsonDecode(utf8.decode(bytes));
+      if (decoded is! Map<String, dynamic>) return;
+      final messageId = (decoded['messageId'] as String?) ?? '';
+      final senderSessionId = (decoded['senderSessionId'] as String?) ?? '';
+      final senderNickname = (decoded['senderNickname'] as String?) ?? 'Participante';
+      final body = (decoded['body'] as String?) ?? '';
+      if (messageId.isEmpty || body.isEmpty) return;
+      if (locallyBlockedRefs.contains(senderSessionId) || locallyBlockedRefs.contains(senderNickname)) {
+        return;
+      }
+      if (circleNotes.any((n) => n.messageId == messageId)) return;
+
+      final avatarName = (decoded['senderAvatar'] as String?) ?? 'nappi';
+      final avatar = AvatarChoice.values.firstWhere(
+        (a) => a.name == avatarName,
+        orElse: () => AvatarChoice.nappi,
+      );
+      final rawCat = (decoded['category'] as String?) ?? 'FRIENDSHIP';
+      final category = switch (rawCat) {
+        'FAMILY' => NoteCategory.family,
+        'FLIRT' => NoteCategory.flirt,
+        'ROMANCE' => NoteCategory.romance,
+        _ => NoteCategory.friendship,
+      };
+      final isReply = decoded['isReply'] == true;
+
+      circleNotes.insert(
+        0,
+        CircleNoteModel(
+          messageId: messageId,
+          peerSessionId: senderSessionId,
+          peerNickname: senderNickname,
+          peerAvatar: avatar,
+          category: category,
+          body: body,
+          isReply: isReply,
+          receivedLabel: 'agora (Bluetooth)',
+          canInviteBond: isReply,
+        ),
+      );
+      notifyListeners();
+
+      final recipientSessionId = activeCircleSessionId;
+      final authId = decoded['authorizationId'] as String?;
+      final bodySha256 = decoded['bodySha256'] as String?;
+      if (recipientSessionId != null && authId != null && bodySha256 != null) {
+        await apiClient.confirmDeliveryReceipt(
+          authorizationId: authId,
+          messageId: messageId,
+          recipientSessionId: recipientSessionId,
+          bodySha256: bodySha256,
+        );
+      }
+    } catch (_) {
+      // Ignora envelopes malformados
+    }
+  }
+
   void pausePresence() {
+    _stopBleSubscriptionsAndPolling();
     presenceState = CirclePresenceState.paused;
+    circleStatusBanner = null;
     bleChannel.stopAllBleActivity().catchError((_) {});
     notifyListeners();
   }
 
   /// Encerrar presença remove perfis e recados temporários da caixa imediatamente (§3.6).
   void leaveCircle() {
+    _stopBleSubscriptionsAndPolling();
+    final sessionId = activeCircleSessionId;
+    activeCircleSessionId = null;
+    activeRotatingBleToken = null;
+    circleStatusBanner = null;
+    _observedBleTokens.clear();
+    observedBleTokenCount = 0;
     presenceState = CirclePresenceState.ended;
     remainingSessionMinutes = 0;
     nearbyPeers.clear();
     circleNotes.clear();
     bleChannel.stopAllBleActivity().catchError((_) {});
+    if (sessionId != null) {
+      apiClient.endCircleSession(sessionId).catchError((_) {});
+    }
     notifyListeners();
   }
 
@@ -287,5 +633,11 @@ class NapkinAppController extends ChangeNotifier {
     bonds.removeWhere((b) => b.bondId == bondId);
     bondMessages.remove(bondId);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _stopBleSubscriptionsAndPolling();
+    super.dispose();
   }
 }

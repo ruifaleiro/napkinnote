@@ -41,6 +41,7 @@ export interface NearbyPeerView {
   interests: string[];
   sharedIntent: SharedIntent;
   bleEphemeralPublicKeyBase64: string;
+  observedBleToken: string;
   hasApprovedDetailPhoto: boolean;
 }
 
@@ -348,6 +349,13 @@ export class CircleService {
         !this.isAccountInExclusiveRomance(callerAccount.accountId) &&
         !this.isAccountInExclusiveRomance(peerAccount.accountId);
 
+      const matchedToken =
+        params.observedBleTokens.find((obs) => {
+          const low = obs.trim().toLowerCase();
+          const cur = candidate.rotatingBleToken.toLowerCase();
+          return low.length >= 16 && (cur === low || cur.startsWith(low) || low.startsWith(cur));
+        }) ?? candidate.rotatingBleToken;
+
       peers.push({
         sessionId: peerSession.sessionId,
         nickname: peerAccount.nickname,
@@ -355,6 +363,7 @@ export class CircleService {
         interests: [...peerAccount.interests],
         sharedIntent: mutualDating ? 'FRIENDSHIP_AND_DATING' : 'FRIENDSHIP',
         bleEphemeralPublicKeyBase64: peerSession.blePublicKeyBase64,
+        observedBleToken: matchedToken,
         hasApprovedDetailPhoto: peerAccount.hasApprovedDetailPhoto,
       });
     }

@@ -50,6 +50,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class NapkinBlePlugin(private val context: Context) {
     companion object {
         val SERVICE_UUID: UUID = UUID.fromString("7E3F0001-9A2B-4C8E-8D51-4E61706B696E")
+        val SHORT_DATA_UUID: UUID = UUID.fromString("0000FE3F-0000-1000-8000-00805F9B34FB")
         val TX_CHAR_UUID: UUID = UUID.fromString("7E3F0002-9A2B-4C8E-8D51-4E61706B696E")
         val RX_ACK_CHAR_UUID: UUID = UUID.fromString("7E3F0003-9A2B-4C8E-8D51-4E61706B696E")
         val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805F9B34FB")
@@ -93,9 +94,27 @@ class NapkinBlePlugin(private val context: Context) {
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             // Descarta deliberadamente result.device.address (MAC) e result.rssi
-            val serviceData = result.scanRecord?.getServiceData(ParcelUuid(SERVICE_UUID)) ?: return
-            val tokenHex = serviceData.joinToString("") { "%02x".format(it) }
-            if (tokenHex.length == 32) {
+            val record = result.scanRecord ?: return
+            var tokenHex: String? = null
+
+            // 1. Pares Android: token completo de 16 bytes (32 hex) em ServiceData 16-bit (0xFE3F)
+            val shortServiceData = record.getServiceData(ParcelUuid(SHORT_DATA_UUID))
+            if (shortServiceData != null && shortServiceData.size >= 8) {
+                tokenHex = shortServiceData.joinToString("") { "%02x".format(it) }
+            }
+
+            // 2. Pares iOS: CoreBluetooth envia "NN<16-hex>" em LocalName (Scan Response)
+            if (tokenHex == null) {
+                val localName = record.deviceName
+                if (localName != null && localName.startsWith("NN") && localName.length >= 18) {
+                    val candidate = localName.substring(2, 18).lowercase()
+                    if (candidate.all { it in '0'..'9' || it in 'a'..'f' }) {
+                        tokenHex = candidate
+                    }
+                }
+            }
+
+            if (tokenHex != null) {
                 val isNew = !peerDevicesByToken.containsKey(tokenHex)
                 peerDevicesByToken[tokenHex] = result.device
                 if (isNew) {
@@ -155,32 +174,52 @@ class NapkinBlePlugin(private val context: Context) {
         return adapter?.isMultipleAdvertisementSupported == true
     }
 
+    fun isBluetoothEnabled(): Boolean {
+        return adapter?.isEnabled == true
+    }
+
+    fun getObservedTokensSnapshot(): List<String> {
+        return peerDevicesByToken.keys.toList()
+    }
+
     @Suppress("MissingPermission")
     fun startForegroundAdvertising(rotatingBleTokenHex: String) {
         val btAdapter = adapter ?: return
-        if (!btAdapter.isEnabled || !btAdapter.isMultipleAdvertisementSupported) return
+        if (!btAdapter.isEnabled) return
 
         startGattServerIfNeeded()
 
-        val tokenBytes = rotatingBleTokenHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        val settings = AdvertiseSettings.Builder()
-            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
-            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_LOW)
-            .setConnectable(true)
-            .build()
+        val cleanHex = rotatingBleTokenHex.lowercase().filter { it in '0'..'9' || it in 'a'..'f' }
+        val tokenBytes = cleanHex.chunked(2).take(16).map { it.toInt(16).toByte() }.toByteArray()
 
-        val data = AdvertiseData.Builder()
-            .setIncludeDeviceName(false) // Nunca expor nome real do aparelho
-            .addServiceUuid(ParcelUuid(SERVICE_UUID))
-            .addServiceData(ParcelUuid(SERVICE_UUID), tokenBytes)
-            .build()
+        if (btAdapter.isMultipleAdvertisementSupported) {
+            val settings = AdvertiseSettings.Builder()
+                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
+                .setConnectable(true)
+                .build()
 
-        btAdapter.bluetoothLeAdvertiser?.startAdvertising(settings, data, advertiseCallback)
+            // Pacote primário (21B <= 31B): SOMENTE Service UUID 128-bit (nunca falha com DATA_TOO_LARGE)
+            val advData = AdvertiseData.Builder()
+                .setIncludeDeviceName(false)
+                .addServiceUuid(ParcelUuid(SERVICE_UUID))
+                .build()
+
+            // Scan Response (20B <= 31B): token opaco rotativo de 16B em ServiceData 16-bit (0xFE3F)
+            val scanResponse = AdvertiseData.Builder()
+                .setIncludeDeviceName(false)
+                .addServiceData(ParcelUuid(SHORT_DATA_UUID), tokenBytes)
+                .build()
+
+            btAdapter.bluetoothLeAdvertiser?.stopAdvertising(advertiseCallback)
+            btAdapter.bluetoothLeAdvertiser?.startAdvertising(settings, advData, scanResponse, advertiseCallback)
+        }
 
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE_UUID)).build()
         val scanSettings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
+        btAdapter.bluetoothLeScanner?.stopScan(scanCallback)
         btAdapter.bluetoothLeScanner?.startScan(listOf(filter), scanSettings, scanCallback)
     }
 
@@ -230,6 +269,9 @@ class NapkinBlePlugin(private val context: Context) {
             return
         }
         val targetDevice = peerDevicesByToken[targetBleTokenHex]
+            ?: peerDevicesByToken.entries.firstOrNull { (k, _) ->
+                targetBleTokenHex.startsWith(k) || k.startsWith(targetBleTokenHex)
+            }?.value
         if (targetDevice == null) {
             onComplete(mapOf("state" to "UNCONFIRMED", "reason" to "PEER_NOT_IN_FOREGROUND_BLE_RANGE"))
             return

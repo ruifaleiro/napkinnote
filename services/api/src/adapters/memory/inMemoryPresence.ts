@@ -45,7 +45,9 @@ export class InMemoryPresenceAdapter implements PresenceStorePort {
     bleTokens: readonly string[],
     nowMs: number,
   ): Promise<EphemeralPresenceEntry[]> {
-    const tokenSet = new Set(bleTokens);
+    const normalizedTokens = bleTokens
+      .map((t) => t.trim().toLowerCase())
+      .filter((t) => t.length >= 16);
     const matches: EphemeralPresenceEntry[] = [];
     for (const [sessionId, entry] of this.entries.entries()) {
       if (!this.isAlive(entry, nowMs)) {
@@ -53,10 +55,16 @@ export class InMemoryPresenceAdapter implements PresenceStorePort {
         continue;
       }
       if (entry.approximateCellId !== approximateCellId) continue;
-      if (
-        tokenSet.has(entry.rotatingBleToken) ||
-        (entry.previousBleToken !== null && tokenSet.has(entry.previousBleToken))
-      ) {
+      const cur = entry.rotatingBleToken.toLowerCase();
+      const prev = entry.previousBleToken?.toLowerCase() ?? null;
+      const matched = normalizedTokens.some(
+        (obs) =>
+          cur === obs ||
+          cur.startsWith(obs) ||
+          obs.startsWith(cur) ||
+          (prev !== null && (prev === obs || prev.startsWith(obs) || obs.startsWith(prev))),
+      );
+      if (matched) {
         matches.push({ ...entry });
       }
     }

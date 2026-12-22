@@ -37,6 +37,12 @@
 	<string>Usamos Bluetooth em primeiro plano para descobrir aparelhos participantes do Círculo com identificadores temporários e entregar recadinhos aprovados diretamente entre aparelhos.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>Usamos Bluetooth em primeiro plano para anunciar um identificador temporário opaco enquanto você escolhe estar visível no Círculo.</string>
+	<!-- Permite HTTP apenas em rede local Wi-Fi (ex.: 192.168.x.x) para testes da Etapa 2, mantendo HTTPS obrigatório na internet pública -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

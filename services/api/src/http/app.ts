@@ -197,6 +197,44 @@ export function createNapkinNoteApi(options?: {
         return;
       }
 
+      // Rota exclusiva de teste local (Etapa 2 BLE): NUNCA habilitada em produção
+      if (!isProduction && method === 'POST' && path === '/v1/dev/bootstrap-account') {
+        const body = await readJsonBody(req);
+        const requestedId = String(body.accountId ?? '').trim();
+        if (!/^[a-zA-Z0-9_-]{4,64}$/.test(requestedId)) {
+          throw new DomainError(400, 'INVALID_ACCOUNT_ID', 'Identificador de conta de teste inválido.');
+        }
+        const rawNick = String(body.nickname ?? 'Participante').trim().slice(0, 30) || 'Participante';
+        const rawAvatar = String(body.avatarId ?? 'nappi');
+        const avatarId: AvatarId =
+          rawAvatar === 'nappi' || rawAvatar === 'notty' || rawAvatar === 'cacau' || rawAvatar === 'mel'
+            ? rawAvatar
+            : 'nappi';
+        const existing = await storage.getAccount(requestedId);
+        await storage.saveAccount({
+          accountId: requestedId,
+          regionCode: 'BR',
+          status: 'ACTIVE',
+          contactVerified: true,
+          identityLevel: 'BASIC_CREDENTIAL',
+          ageStatus: 'VERIFIED_18_PLUS',
+          consentVersion: config.requiredConsentVersion,
+          nickname: rawNick,
+          avatarId,
+          interests: existing?.interests ?? ['Café', 'Conversa gentil'],
+          openToDating: false,
+          locale: 'pt-BR',
+          hasApprovedDetailPhoto: false,
+        });
+        sendJson(res, 200, {
+          accountId: requestedId,
+          bearerToken: `dev:${requestedId}`,
+          nickname: rawNick,
+          avatarId,
+        });
+        return;
+      }
+
       // Rotas autenticadas
       const accountId = extractAuthenticatedAccountId(req, isProduction);
 

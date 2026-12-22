@@ -65,11 +65,18 @@ class _NapkinNoteAppState extends State<NapkinNoteApp> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.radar_outlined), label: 'Círculo'),
-          NavigationDestination(icon: Icon(Icons.mail_outline_rounded), label: 'Recados'),
-          NavigationDestination(icon: Icon(Icons.local_florist_outlined), label: 'Laços'),
-          NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Perfil'),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.radar_outlined), label: 'Círculo'),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: _controller.circleNotes.isNotEmpty,
+              label: Text('${_controller.circleNotes.length}'),
+              child: const Icon(Icons.mail_outline_rounded),
+            ),
+            label: 'Recados',
+          ),
+          const NavigationDestination(icon: Icon(Icons.local_florist_outlined), label: 'Laços'),
+          const NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Perfil'),
         ],
       ),
     );

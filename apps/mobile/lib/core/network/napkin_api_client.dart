@@ -74,10 +74,41 @@ class DsarApiResult {
   final String? errorMessage;
 }
 
+class CircleSessionStartResult {
+  const CircleSessionStartResult({
+    required this.ok,
+    this.sessionId,
+    this.rotatingBleToken,
+    this.errorMessage,
+  });
+
+  final bool ok;
+  final String? sessionId;
+  final String? rotatingBleToken;
+  final String? errorMessage;
+}
+
+class CircleAuthorizeResult {
+  const CircleAuthorizeResult({
+    required this.status,
+    this.authorizationId,
+    this.bodySha256,
+    this.moderationFeedback,
+    this.errorMessage,
+  });
+
+  /// APPROVED | HELD | UNAVAILABLE | ERROR
+  final String status;
+  final String? authorizationId;
+  final String? bodySha256;
+  final ModerationFeedbackModel? moderationFeedback;
+  final String? errorMessage;
+}
+
 /// Cliente HTTP minimalista usando apenas `dart:io` (zero SDKs de rastreamento ou analytics).
 class NapkinApiClient {
   NapkinApiClient({
-    this.baseUrl = 'http://127.0.0.1:3000',
+    this.baseUrl = 'http://192.168.1.3:3000',
     this.bearerToken,
     this.timeout = const Duration(seconds: 6),
   });
@@ -147,6 +178,193 @@ class NapkinApiClient {
         datingModeEnabled: false,
         errorMessage: 'Servidor indisponível no momento ($e)',
       );
+    }
+  }
+
+  Future<bool> bootstrapDevAccount({
+    required String accountId,
+    required String nickname,
+    required AvatarChoice avatar,
+  }) async {
+    try {
+      final data = await _requestJson('POST', '/v1/dev/bootstrap-account', body: {
+        'accountId': accountId,
+        'nickname': nickname.isEmpty ? 'Participante' : nickname,
+        'avatarId': avatar.name,
+      });
+      if (data['_statusCode'] == 200 && data['bearerToken'] is String) {
+        bearerToken = data['bearerToken'] as String;
+        return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<CircleSessionStartResult> startCircleSession({
+    required String approximateCellId,
+    required String bleEphemeralPublicKeyBase64,
+  }) async {
+    try {
+      final data = await _requestJson('POST', '/v1/circle/sessions', body: {
+        'approximateCellId': approximateCellId,
+        'bleEphemeralPublicKeyBase64': bleEphemeralPublicKeyBase64,
+        'explicitPresenceConsent': true,
+      });
+      if (data['_statusCode'] == 201 &&
+          data['sessionId'] is String &&
+          data['rotatingBleToken'] is String) {
+        return CircleSessionStartResult(
+          ok: true,
+          sessionId: data['sessionId'] as String,
+          rotatingBleToken: data['rotatingBleToken'] as String,
+        );
+      }
+      return CircleSessionStartResult(
+        ok: false,
+        errorMessage: (data['message'] as String?) ?? 'Não foi possível iniciar sessão no Círculo.',
+      );
+    } catch (_) {
+      return CircleSessionStartResult(
+        ok: false,
+        errorMessage: 'Sem conexão com a API ($baseUrl). Confira o Wi-Fi e o IP em Perfil → Diagnóstico.',
+      );
+    }
+  }
+
+  Future<String?> heartbeatCircleSession({
+    required String sessionId,
+    required String approximateCellId,
+  }) async {
+    try {
+      final data = await _requestJson('POST', '/v1/circle/sessions/$sessionId/heartbeat', body: {
+        'approximateCellId': approximateCellId,
+        'foreground': true,
+      });
+      if (data['_statusCode'] == 200 && data['rotatingBleToken'] is String) {
+        return data['rotatingBleToken'] as String;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<NearbyPeerModel>> discoverNearbyPeers({
+    required String sessionId,
+    required List<String> observedBleTokens,
+  }) async {
+    if (observedBleTokens.isEmpty) return const <NearbyPeerModel>[];
+    try {
+      final data = await _requestJson('POST', '/v1/circle/nearby', body: {
+        'sessionId': sessionId,
+        'observedBleTokens': observedBleTokens,
+      });
+      if (data['_statusCode'] != 200 || data['peers'] is! List) {
+        return const <NearbyPeerModel>[];
+      }
+      final rawPeers = data['peers'] as List<dynamic>;
+      return rawPeers.whereType<Map<String, dynamic>>().map((p) {
+        final avatarStr = (p['avatarId'] as String?) ?? 'nappi';
+        final avatar = AvatarChoice.values.firstWhere(
+          (a) => a.name == avatarStr,
+          orElse: () => AvatarChoice.nappi,
+        );
+        final interests = (p['interests'] is List)
+            ? (p['interests'] as List<dynamic>).map((e) => e.toString()).toList(growable: false)
+            : const <String>[];
+        return NearbyPeerModel(
+          sessionId: (p['sessionId'] as String?) ?? '',
+          nickname: (p['nickname'] as String?) ?? 'Participante',
+          avatar: avatar,
+          interests: interests,
+          hasApprovedDetailPhoto: p['hasApprovedDetailPhoto'] == true,
+          detailCaption: null,
+          canReceiveFirstNote: true,
+          observedBleToken: (p['observedBleToken'] as String?) ?? '',
+        );
+      }).toList(growable: false);
+    } catch (_) {
+      return const <NearbyPeerModel>[];
+    }
+  }
+
+  Future<void> endCircleSession(String sessionId) async {
+    try {
+      await _requestJson('DELETE', '/v1/circle/sessions/$sessionId');
+    } catch (_) {
+      // Melhor esforço ao sair
+    }
+  }
+
+  Future<CircleAuthorizeResult> authorizeCircleNote({
+    required String messageId,
+    required String senderSessionId,
+    required String recipientSessionId,
+    required NoteCategory category,
+    required String body,
+    String kind = 'FIRST_NOTE',
+  }) async {
+    try {
+      final data = await _requestJson('POST', '/v1/notes/authorize', body: {
+        'messageId': messageId,
+        'senderSessionId': senderSessionId,
+        'recipientSessionId': recipientSessionId,
+        'kind': kind,
+        'category': categoryToApi(category),
+        'body': body,
+        'locale': 'pt-BR',
+      });
+      final status = (data['status'] as String?) ?? 'ERROR';
+      if (status == 'APPROVED' && data['authorization'] is Map<String, dynamic>) {
+        final auth = data['authorization'] as Map<String, dynamic>;
+        return CircleAuthorizeResult(
+          status: 'APPROVED',
+          authorizationId: auth['authorizationId'] as String?,
+          bodySha256: auth['bodySha256'] as String?,
+        );
+      }
+      if (status == 'HELD') {
+        final fb = (data['moderationFeedback'] as Map<String, dynamic>?) ?? const {};
+        return CircleAuthorizeResult(
+          status: 'HELD',
+          moderationFeedback: ModerationFeedbackModel(
+            reasonCode: (fb['reasonCode'] as String?) ?? 'MODERATION_HELD',
+            privateMessage: (fb['privateMessage'] as String?) ?? 'Recado retido pela moderação.',
+            gentleSuggestion: (fb['gentleSuggestion'] as String?) ??
+                'Tente reescrever de forma gentil e sem contatos externos.',
+            canRequestHumanReview: fb['canRequestHumanReview'] == true,
+          ),
+        );
+      }
+      return CircleAuthorizeResult(
+        status: status,
+        errorMessage: (data['message'] as String?) ?? 'Destinatário indisponível no Círculo agora.',
+      );
+    } catch (_) {
+      return const CircleAuthorizeResult(
+        status: 'ERROR',
+        errorMessage: 'Sem conexão com o servidor para revisão de segurança.',
+      );
+    }
+  }
+
+  Future<void> confirmDeliveryReceipt({
+    required String authorizationId,
+    required String messageId,
+    required String recipientSessionId,
+    required String bodySha256,
+  }) async {
+    try {
+      await _requestJson('POST', '/v1/notes/receipts', body: {
+        'authorizationId': authorizationId,
+        'messageId': messageId,
+        'recipientSessionId': recipientSessionId,
+        'bodySha256': bodySha256,
+      });
+    } catch (_) {
+      // Melhor esforço
     }
   }
 

@@ -18,6 +18,7 @@ public final class NapkinBlePlugin: NSObject,
     CBPeripheralDelegate
 {
     private static let serviceUUID = CBUUID(string: "7E3F0001-9A2B-4C8E-8D51-4E61706B696E")
+    private static let shortDataUUID = CBUUID(string: "FE3F")
     private static let txCharUUID = CBUUID(string: "7E3F0002-9A2B-4C8E-8D51-4E61706B696E")
     private static let rxAckCharUUID = CBUUID(string: "7E3F0003-9A2B-4C8E-8D51-4E61706B696E")
 
@@ -121,8 +122,14 @@ public final class NapkinBlePlugin: NSObject,
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         switch call.method {
+        case "requestCirclePermissions":
+            ensureManagersInitialized()
+            let btReady = (centralManager?.state == .poweredOn || centralManager?.state == .unknown)
+            result(["granted": true, "bluetoothEnabled": btReady])
         case "isPeripheralAdvertisingSupported":
             result(true)
+        case "getObservedTokensSnapshot":
+            result(Array(peripheralsByToken.keys))
         case "startForegroundAdvertising":
             guard let args = call.arguments as? [String: Any],
                   let tokenHex = args["rotatingBleTokenHex"] as? String else {
@@ -182,12 +189,13 @@ public final class NapkinBlePlugin: NSObject,
         pm.removeAllServices()
         pm.add(service)
 
+        let shortToken = String(token.lowercased().prefix(16))
         pm.startAdvertising([
             CBAdvertisementDataServiceUUIDsKey: [Self.serviceUUID],
-            CBAdvertisementDataLocalNameKey: token
+            CBAdvertisementDataLocalNameKey: "NN\(shortToken)"
         ])
         centralManager?.scanForPeripherals(withServices: [Self.serviceUUID], options: [
-            CBCentralManagerScanOptionAllowDuplicatesKey: false
+            CBCentralManagerScanOptionAllowDuplicatesKey: true
         ])
     }
 
@@ -196,8 +204,13 @@ public final class NapkinBlePlugin: NSObject,
             result(["state": "UNCONFIRMED", "reason": "INVALID_ENVELOPE_SIZE"])
             return
         }
-        guard let central = centralManager, central.state == .poweredOn,
-              let peripheral = peripheralsByToken[targetToken] else {
+        guard let central = centralManager, central.state == .poweredOn else {
+            result(["state": "UNCONFIRMED", "reason": "PEER_NOT_IN_FOREGROUND_BLE_RANGE"])
+            return
+        }
+        let targetLower = targetToken.lowercased()
+        guard let peripheral = peripheralsByToken[targetLower] ??
+                peripheralsByToken.first(where: { targetLower.hasPrefix($0.key) || $0.key.hasPrefix(targetLower) })?.value else {
             result(["state": "UNCONFIRMED", "reason": "PEER_NOT_IN_FOREGROUND_BLE_RANGE"])
             return
         }
@@ -300,7 +313,26 @@ public final class NapkinBlePlugin: NSObject,
         rssi RSSI: NSNumber
     ) {
         // RSSI e identificador de hardware nunca são persistidos ou enviados ao Flutter (§3.1/§3.2)
-        if let token = advertisementData[CBAdvertisementDataLocalNameKey] as? String, !token.isEmpty {
+        var discoveredToken: String?
+
+        // 1. Pares Android: token opaco 16B (32 hex) em ServiceData 16-bit (0xFE3F)
+        if let serviceData = advertisementData[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data],
+           let rawData = serviceData[Self.shortDataUUID],
+           rawData.count >= 8 {
+            discoveredToken = rawData.map { String(format: "%02x", $0) }.joined()
+        }
+
+        // 2. Pares iOS: "NN<16-hex>" em LocalName
+        if discoveredToken == nil,
+           let localName = advertisementData[CBAdvertisementDataLocalNameKey] as? String,
+           localName.hasPrefix("NN"),
+           localName.count >= 18 {
+            let startIdx = localName.index(localName.startIndex, offsetBy: 2)
+            let endIdx = localName.index(startIdx, offsetBy: 16)
+            discoveredToken = String(localName[startIdx..<endIdx]).lowercased()
+        }
+
+        if let token = discoveredToken, !token.isEmpty {
             let isNew = peripheralsByToken[token] == nil
             peripheralsByToken[token] = peripheral
             if isNew {

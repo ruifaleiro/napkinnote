@@ -68,6 +68,7 @@ class NearbyPeerModel {
     required this.hasApprovedDetailPhoto,
     required this.detailCaption,
     required this.canReceiveFirstNote,
+    this.observedBleToken = '',
     this.flirtProgressBar,
   });
 
@@ -78,6 +79,7 @@ class NearbyPeerModel {
   final bool hasApprovedDetailPhoto;
   final String? detailCaption;
   final bool canReceiveFirstNote;
+  final String observedBleToken;
   final ProgressBarModel? flirtProgressBar;
 }
 

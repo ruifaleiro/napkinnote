@@ -98,6 +98,18 @@ test('API HTTP completa (Etapas 3/4): perfil, regras, laços, categorias + IA, r
 
     const anaSessionId = String(sAna.json.sessionId);
     const brunoSessionId = String(sBruno.json.sessionId);
+    const brunoTokenPrefix16 = String(sBruno.json.rotatingBleToken).slice(0, 16);
+
+    // Valida descoberta cross-OS Android <-> iPhone usando prefixo opaco de 16 hex
+    const nearbyRes = await httpJson(baseUrl, 'POST', '/v1/circle/nearby', 'dev:acc-ana', {
+      sessionId: anaSessionId,
+      observedBleTokens: [brunoTokenPrefix16],
+    });
+    assert.equal(nearbyRes.status, 200);
+    const nearbyPeers = nearbyRes.json.peers as Array<Record<string, unknown>>;
+    assert.equal(nearbyPeers.length, 1);
+    assert.equal(nearbyPeers[0]!.sessionId, brunoSessionId);
+    assert.equal(nearbyPeers[0]!.observedBleToken, brunoTokenPrefix16);
 
     const msg1Id = randomUUID();
     const msg1Body = 'Oi Bruno! Esse livro de poesia que você está lendo é bom?';
