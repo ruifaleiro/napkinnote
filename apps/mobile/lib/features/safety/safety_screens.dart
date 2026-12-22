@@ -71,7 +71,7 @@ class _SafetyActionScreenState extends State<SafetyActionScreen> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              value: _selectedReason,
+              initialValue: _selectedReason,
               decoration: const InputDecoration(
                 labelText: 'Motivo da denúncia',
                 border: OutlineInputBorder(),
