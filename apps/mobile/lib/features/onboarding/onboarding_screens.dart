@@ -149,9 +149,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               AvatarChoice.cacau => 'Cacau',
               AvatarChoice.mel => 'Mel',
             };
-            final asset = (choice == AvatarChoice.notty || choice == AvatarChoice.mel)
-                ? 'assets/brand/Notty.svg'
-                : 'assets/brand/Nappi.svg';
+            final asset = avatarAssetPath(choice);
             return InkWell(
               onTap: () => setState(() => _avatar = choice),
               borderRadius: BorderRadius.circular(NapkinTheme.cardRadius),

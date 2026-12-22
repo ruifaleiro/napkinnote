@@ -8,6 +8,7 @@ abstract class BleTransportChannel {
   Future<void> startForegroundAdvertising(String rotatingBleTokenHex);
   Future<void> stopAllBleActivity();
   Stream<List<String>> observeNearbyOpaqueTokens();
+  Stream<Uint8List> observeIncomingEnvelopes();
   Future<Map<String, dynamic>> sendEncryptedEnvelope({
     required String targetBleTokenHex,
     required Uint8List encryptedEnvelopeBytes,
@@ -17,6 +18,7 @@ abstract class BleTransportChannel {
 class NativePlatformBleTransport implements BleTransportChannel {
   static const MethodChannel _method = MethodChannel('org.napkin.note/ble_transport');
   static const EventChannel _scanEvents = EventChannel('org.napkin.note/ble_scan_events');
+  static const EventChannel _incomingEvents = EventChannel('org.napkin.note/ble_incoming_envelopes');
 
   @override
   Future<bool> isPeripheralAdvertisingSupported() async {
@@ -44,6 +46,11 @@ class NativePlatformBleTransport implements BleTransportChannel {
       }
       return const <String>[];
     });
+  }
+
+  @override
+  Stream<Uint8List> observeIncomingEnvelopes() {
+    return _incomingEvents.receiveBroadcastStream().where((e) => e is Uint8List).cast<Uint8List>();
   }
 
   @override

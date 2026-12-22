@@ -21,12 +21,7 @@ class CirclePeerProfileScreen extends StatelessWidget {
   final NearbyPeerModel peer;
   final VoidCallback onComposeNote;
 
-  String _avatarAsset(AvatarChoice choice) {
-    return switch (choice) {
-      AvatarChoice.notty || AvatarChoice.mel => 'assets/brand/Notty.svg',
-      AvatarChoice.nappi || AvatarChoice.cacau => 'assets/brand/Nappi.svg',
-    };
-  }
+  String _avatarAsset(AvatarChoice choice) => avatarAssetPath(choice);
 
   @override
   Widget build(BuildContext context) {

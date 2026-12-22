@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="44 0 1150 1254" width="1150" height="1254" stroke="#481807" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+<title>Cacau — Napkin Note</title><desc>Capivarinha Cacau de pelagem chocolate aconchegante com lencinho lilás segurando um guardanapo.</desc>
+<defs>
+<radialGradient id="pelagemCacau"><stop stop-color="#b97b5b"/><stop offset="1" stop-color="#9b5d40"/></radialGradient>
+<linearGradient id="papelCacau" x2=".7" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#fffaf4"/></linearGradient>
+<linearGradient id="lencoLilas" x2="1" y2="1"><stop stop-color="#8b5fb5"/><stop offset="1" stop-color="#623589"/></linearGradient>
+</defs>
+<g id="Patas" fill="#6b3722">
+<path d="M413 1110Q379 1191 479 1184Q538 1184 527 1121ZM655 1124Q645 1188 716 1182Q791 1186 770 1110Z"/>
+<path stroke-width="10" fill="none" d="M445 1158Q441 1172 447 1181M479 1160Q475 1170 479 1181M705 1157Q709 1167 704 1179M738 1156Q742 1166 736 1179"/>
+</g>
+<g id="Orelhas" fill="#703b25">
+<path d="M320 327C240 210 96 327 219 432Q244 449 268 450Z"/>
+<path d="M764 218C751 78 892 77 900 184Q905 239 850 291Z"/>
+</g>
+<path id="Corpo" fill="url(#pelagemCacau)" d="M383 748C294 731 224 661 253 545C222 353 380 261 491 239C452 227 484 173 534 215C548 133 636 147 592 207C627 150 675 183 631 220C639 213 645 205 651 201C767 172 876 267 915 383C1038 487 962 651 815 710Q876 777 863 828C954 965 861 1087 763 1124Q713 1140 657 1130Q595 1141 530 1129Q480 1142 418 1125C298 1061 286 947 350 841Q328 800 383 748Z"/>
+<path fill="#9b5d40" stroke="none" d="M419 1105L417 1124Q462 1142 520 1130L534 1111ZM661 1110L664 1127Q704 1139 759 1124L762 1101Z"/>
+<g id="LencoLilas">
+<path fill="url(#lencoLilas)" d="M372 695Q590 778 824 686Q844 732 798 760Q590 834 388 764Q348 738 372 695Z"/>
+<path fill="#efe4f7" stroke="#481807" stroke-width="11" d="M398 736L354 812Q384 824 416 798L442 752Z"/>
+</g>
+<g id="Rosto">
+<path fill="#7c452d" stroke="none" d="M490 563C486 458 579 407 672 402C778 396 834 484 825 559C813 694 487 739 490 563Z"/>
+<g transform="rotate(-14 623 436)">
+<g fill="#381408" stroke="none"><ellipse cx="446" cy="439" rx="35" ry="37"/><ellipse cx="800" cy="434" rx="33" ry="35"/>
+<ellipse cx="612" cy="471" rx="7.5" ry="13" transform="rotate(-20 612 471)"/><ellipse cx="682" cy="469" rx="7" ry="13" transform="rotate(14 682 469)"/></g>
+<g fill="#ffffff" stroke="none"><ellipse cx="447" cy="420" rx="11" ry="9"/><ellipse cx="796" cy="415" rx="11" ry="9"/></g>
+<g fill="#f6a08e" stroke="none"><ellipse cx="388" cy="511" rx="54" ry="38"/><ellipse cx="854" cy="501" rx="50" ry="36"/></g>
+<path stroke="#e85c54" stroke-width="11" d="M369 517l13 -17M397 520l13 -17M838 508l13 -17M865 512l13 -17"/>
+</g>
+<path fill="none" stroke-width="11" d="M404 398Q416 374 441 377M726 311Q741 296 766 309"/>
+<path fill="none" stroke-width="12" d="M634 532Q668 572 700 520"/>
+</g>
+<g id="Guardanapo" stroke-width="6">
+<path fill="#5d2d1a" opacity=".30" stroke="none" d="M421 831L447 1036Q451 1064 490 1057L804 1010Q830 1006 824 973L810 797Z"/>
+<path fill="#fffaf4" d="M434 794L449 1023Q451 1041 465 1040Q469 1051 489 1047C646 1015 661 1033 801 997Q825 996 818 970L767 722Z"/>
+<path fill="url(#papelCacau)" stroke="#d1b39d" d="M418 746Q415 724 434 722C569 708 621 699 749 668Q774 662 778 685L824 958Q827 975 810 971C777 966 742 1013 638 1014C503 1013 459 1060 455 1009Z"/>
+<path fill="none" d="M452 1031L418 746Q415 724 434 722C569 708 621 699 749 668Q774 662 778 685L824 958Q826 967 820 972"/>
+<path fill="none" stroke="#eddfd5" stroke-width="5" stroke-dasharray=".1 15" d="M438 741Q607 724 758 687L801 947C687 996 636 971 476 1010Z"/>
+<path fill="#efe4f7" stroke="#623589" stroke-width="8" d="M622 936C554 888 608 820 622 868C636 816 694 878 622 936Z"/>
+<path fill="none" stroke="#a68bb8" stroke-width="8" d="M510 792Q615 772 720 752M525 832Q620 814 710 796"/>
+</g>
+<g id="Maos" fill="#703b25" stroke-width="11">
+<path stroke="none" d="M351 838Q343 813 363 780L391 795Q410 830 387 863Z M831 772L837 756Q866 784 858 821L822 821Z" fill="#9b5d40"/>
+<path stroke="none" d="M392 793C354 803 355 859 392 867L421 834ZM826 771Q857 767 861 813L817 839Z"/>
+<path d="M393 793C463 763 489 875 402 869Q370 867 350 843M826 771C755 745 744 857 817 848Q848 846 863 820"/>
+</g>
+</svg>

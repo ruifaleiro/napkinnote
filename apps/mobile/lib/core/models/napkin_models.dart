@@ -2,6 +2,15 @@
 
 enum AvatarChoice { nappi, notty, cacau, mel }
 
+String avatarAssetPath(AvatarChoice choice) {
+  return switch (choice) {
+    AvatarChoice.nappi => 'assets/brand/Nappi.svg',
+    AvatarChoice.notty => 'assets/brand/Notty.svg',
+    AvatarChoice.cacau => 'assets/brand/Cacau.svg',
+    AvatarChoice.mel => 'assets/brand/Mel.svg',
+  };
+}
+
 enum NoteCategory { friendship, family, flirt, romance }
 
 enum BondType { casual, friendship, romance }

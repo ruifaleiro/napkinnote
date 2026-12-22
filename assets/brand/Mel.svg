@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="55 0 1150 1254" width="1150" height="1254" stroke="#4b1604" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+<title>Mel — Napkin Note</title><desc>Capivarinha Mel de pelagem dourada com brotinho verde na cabeça segurando um guardanapo.</desc>
+<defs>
+<radialGradient id="pelagemMel"><stop stop-color="#f8d27d"/><stop offset="1" stop-color="#eab54e"/></radialGradient>
+<linearGradient id="papelMel" x2=".5" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#fffaf4"/></linearGradient>
+</defs>
+<g id="Patas" fill="#bc7932">
+<path d="M411 1106Q382 1191 470 1184Q545 1190 534 1120ZM673 1116Q659 1189 732 1186Q814 1191 789 1109Z"/>
+<path fill="none" stroke-width="10" d="M445 1156Q441 1169 447 1180M479 1159Q475 1172 479 1182M706 1160Q709 1173 705 1182M738 1159Q742 1172 737 1182"/>
+</g>
+<g id="Orelhas" fill="#c48138">
+<path d="M402 265C310 179 395 57 470 104Q525 133 507 217Z"/>
+<path d="M899 343C963 223 1110 299 1050 412Q1025 451 968 457Z"/>
+</g>
+<path id="Corpo" fill="url(#pelagemMel)" d="M391 709C163 613 211 405 343 344C423 168 680 150 867 286C941 340 994 434 977 539C1029 653 911 750 823 757Q885 816 849 854C946 1007 830 1103 787 1123Q730 1140 676 1131Q603 1140 534 1128Q464 1138 416 1124C320 1075 261 978 359 828Q300 778 391 709Z"/>
+<path fill="#eab54e" stroke="none" d="M417 1104L420 1124Q466 1138 523 1129L541 1110ZM676 1105L682 1133Q749 1142 781 1123L781 1098Z"/>
+<g id="Brotinho" stroke="#38253f" stroke-width="12">
+<path fill="none" d="M640 198Q646 135 676 102"/>
+<path fill="#7bc99f" d="M652 152C584 128 576 74 636 86C666 94 668 128 652 152Z"/>
+<path fill="#5eb689" d="M666 136C728 96 766 132 722 172C694 192 666 168 666 136Z"/>
+</g>
+<g id="Rosto">
+<path fill="#cb8a40" stroke="none" d="M406 553C394 472 469 384 574 397C687 407 777 493 744 588C694 741 420 678 406 553Z"/>
+<g fill="#471705" stroke="none"><circle cx="454" cy="381" r="34"/><circle cx="778" cy="461" r="35"/>
+<ellipse cx="552" cy="452" rx="8" ry="14" transform="rotate(-12 552 452)"/><ellipse cx="627" cy="467" rx="9" ry="15" transform="rotate(36 627 467)"/></g>
+<g fill="#ffffff" stroke="none"><ellipse cx="455" cy="367" rx="12" ry="11"/><ellipse cx="779" cy="447" rx="13" ry="11" transform="rotate(23 779 447)"/></g>
+<g fill="#ffa795" stroke="none"><ellipse cx="368" cy="433" rx="57" ry="40" transform="rotate(13 368 433)"/><ellipse cx="834" cy="543" rx="59" ry="40" transform="rotate(18 834 543)"/></g>
+<path stroke="#ee6759" stroke-width="12" d="M345 437l15 -18M375 445l15 -18M810 546l16 -18M840 555l16 -17"/>
+<path fill="none" stroke-width="18" d="M443 301Q472 285 502 299M775 358Q809 365 831 394"/>
+<path fill="none" stroke-width="12" d="M543 515C545 556 596 560 608 529"/>
+</g>
+<g id="Guardanapo" stroke-width="6">
+<path fill="#a96b21" opacity=".32" stroke="none" d="M417 808L389 982Q385 1006 408 1008L729 1041Q752 1044 753 1011L776 834Z"/>
+<path fill="#fffaf4" d="M430 765L394 973Q390 992 408 995C517 1007 606 1015 728 1028Q747 1030 747 1006L780 768Z"/>
+<path id="Folha" fill="url(#papelMel)" stroke="#cfa791" d="M431 687Q434 663 457 667Q614 692 766 711Q790 714 786 738L756 988Q755 1010 743 1003C703 987 676 1015 605 1009C538 1004 516 985 408 977Q385 975 388 953Z"/>
+<path fill="none" d="M393 972Q386 966 388 953L431 687Q434 663 457 667Q614 692 766 711Q790 714 786 738L756 988Q755 1002 747 1007"/>
+<path fill="none" stroke="#eddfd5" stroke-width="5" stroke-dasharray=".1 15" d="M452 688Q614 713 766 730L736 979C690 971 657 1003 553 979Q499 966 411 955Z"/>
+<path fill="#ffe8d8" stroke="#fa5947" stroke-width="8" d="M582 924C572 904 536 882 548 854C558 832 586 846 588 872C602 834 648 850 628 884C618 900 594 912 582 924Z"/>
+<path fill="none" stroke="#d1b39d" stroke-width="8" d="M486 762Q598 776 712 790M480 806Q582 818 688 830"/>
+</g>
+<g id="Maos" fill="#c48138" stroke-width="11">
+<path stroke="none" d="M387 754C342 760 344 831 388 837L416 802ZM815 796Q852 809 831 862L784 849Z"/>
+<path d="M387 754C447 739 465 820 408 837Q377 844 354 825M815 796C757 761 715 854 782 874Q818 883 849 854"/>
+</g>
+</svg>

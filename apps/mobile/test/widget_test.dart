@@ -169,4 +169,27 @@ void main() {
     expect(find.text('Exportar meus dados (LGPD / Portabilidade)'), findsOneWidget);
     expect(find.text('Solicitar exclusão definitiva da conta'), findsOneWidget);
   });
+
+  testWidgets('Onboarding exibe as 4 capivarinhas com SVGs próprios (Nappi, Notty, Cacau e Mel)',
+      (tester) async {
+    _setPhoneViewport(tester);
+    final controller = NapkinAppController();
+
+    await tester.pumpWidget(NapkinNoteApp(controller: controller));
+    await tester.tap(find.text('Começar'));
+    await tester.pumpAndSettle();
+
+    final acceptBtn = find.text('Aceitar e seguir');
+    await tester.ensureVisible(acceptBtn);
+    await tester.tap(acceptBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('✓ Nappi'), findsOneWidget);
+    expect(find.text('Notty'), findsOneWidget);
+    expect(find.text('Cacau'), findsOneWidget);
+    expect(find.text('Mel'), findsOneWidget);
+
+    expect(avatarAssetPath(AvatarChoice.cacau), 'assets/brand/Cacau.svg');
+    expect(avatarAssetPath(AvatarChoice.mel), 'assets/brand/Mel.svg');
+  });
 }

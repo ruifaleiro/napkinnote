@@ -15,7 +15,7 @@
 | `Napkin_Note_06.svg` | Lido e copiado para `assets/brand/` | Marca oficial "06 · The Connected Folds" (1620×1044, viewBox `960 480 270 174`). |
 | `Nappi.svg` | Lido e copiado para `assets/brand/` | Personagem original Nappi (capivarinha com guardanapo "A little note for you!"). |
 | `Notty.svg` | Lido e copiado para `assets/brand/` | Personagem original Notty (capivarinha com guardanapo "For Nappi"). |
-| Variantes **Cacau** e **Mel** | **Lacuna registrada** (sem SVG próprio no kit) | O Plano Visual (p. 07) e o Protótipo (Tela 03) especificam 4 avatares: Nappi, Notty, Cacau e Mel. Enquanto os SVGs finais de Cacau e Mel não forem entregues pelo design, derivaremos variantes de paleta controladas sobre as bases de Nappi e Notty e registraremos a pendência visual. |
+| Variantes **Cacau** e **Mel** | **SVGs criados e integrados (`assets/brand/Cacau.svg` e `Mel.svg`)** | Derivados fielmente da linguagem vetorial de `Nappi.svg` e `Notty.svg` (Cacau em pelagem chocolate com lencinho lilás `#623589`; Mel em pelagem dourada com brotinho verde da plantinha). Integrados ao Flutter e validados em `check:contracts` e `widget_test.dart`; reversíveis caso o proprietário forneça novas ilustrações autorais no futuro. |
 | Fontes **Nunito** e **Caveat** | Licença verificada (OFL 1.1) | Ambas são Google Fonts sob SIL Open Font License 1.1 (uso comercial e distribuição embutida permitidos, preservando o arquivo `OFL.txt`). Aguardando bundling no app Flutter quando o SDK estiver disponível. |
 | Foto exemplo da caneca (Tela 04/08) | **Uso apenas de referência** | Presente apenas no PDF do protótipo; não será incluída no aplicativo real sem comprovação de autoria/licença ou substituição por ilustração vetorial própria. |
 
