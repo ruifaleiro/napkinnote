@@ -53,5 +53,16 @@ open ios/Runner.xcworkspace
 3. No Xcode → target **Runner** → **Signing & Capabilities**, selecione seu **Apple Team** (conta pessoal gratuita permite teste em iPhone físico por 7 dias; conta Apple Developer paga permite **TestFlight** interno).
 4. Conecte o iPhone via cabo USB e execute `flutter run --debug` ou **Product → Run (`Cmd+R`)**.
 
-### Opção B — Validação automática de compilação iOS via GitHub Actions (sem precisar de Mac local)
-O workflow [`.github/workflows/mobile-builds.yml`](../../.github/workflows/mobile-builds.yml) já está configurado para rodar `flutter build ios --simulator --debug` e `flutter build ios --debug --no-codesign` em `macos-latest` e publicar o artefato `napkin-note-ios-test-app-unsigned` assim que o repositório for conectado a um remoto GitHub autorizado.
+### Opção B — Gerar `NapkinNote-ios-unsigned.ipa` via GitHub Actions (sem precisar de Mac local)
+O workflow [`.github/workflows/mobile-builds.yml`](../../.github/workflows/mobile-builds.yml) compila em `macos-latest` usando **`flutter build ios --release --no-codesign`** (AOT arm64, obrigatório para abrir standalone no iPhone fora do debugger do Xcode) e empacota automaticamente `Payload/Runner.app` no artefato **`NapkinNote-ios-unsigned-ipa`** (`NapkinNote-ios-unsigned.ipa`).
+
+#### Como baixar e instalar no iPhone pelo Windows (conta Apple gratuita — 7 dias renováveis)
+1. Crie um repositório **privado** no GitHub e envie o diretório `napkin-note/` para o branch `main`.
+2. No GitHub, abra a aba **Actions → Napkin Note Mobile Test Builds (Android & iOS) → Run workflow** (ou aguarde o disparo automático do push).
+3. Ao concluir (~5 min), baixe o artefato **`NapkinNote-ios-unsigned-ipa`** e descompacte para obter `NapkinNote-ios-unsigned.ipa`.
+4. No Windows, instale o **iTunes** (versão desktop da Apple) + **Sideloadly** (ou **AltStore**), conecte o iPhone via cabo USB e confie no computador.
+5. No **Sideloadly**, arraste `NapkinNote-ios-unsigned.ipa`, informe um Apple ID gratuito e clique em **Start** (ele assina localmente com certificado de desenvolvimento e instala no iPhone).
+6. No iPhone:
+   - Ative **Ajustes → Privacidade e Segurança → Modo de Desenvolvedor** (reinicia o aparelho uma vez).
+   - Em **Ajustes → Geral → Gestão de VPN e Dispositivo**, toque no seu Apple ID e em **Confiar**.
+   - Abra a **Napkin Note**! *(Com Apple ID gratuito, o certificado local expira após 7 dias e pode ser renovado; com conta Apple Developer paga, use TestFlight interno válido por 90 dias.)*

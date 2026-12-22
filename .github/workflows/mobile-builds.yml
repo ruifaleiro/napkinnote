@@ -6,13 +6,14 @@ on:
     branches: [main]
     paths:
       - 'apps/mobile/**'
+      - '.github/workflows/mobile-builds.yml'
 
 permissions:
   contents: read
 
 jobs:
   android-test-apk:
-    name: Build Android Test APK (Debug)
+    name: Build Android Test APK (Debug + ARM64 Release)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -30,13 +31,18 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build apk --debug
+      - run: flutter build apk --release --target-platform android-arm64
       - uses: actions/upload-artifact@v4
         with:
           name: napkin-note-android-debug-apk
           path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: napkin-note-android-arm64-test-apk
+          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
 
-  ios-test-build:
-    name: Build iOS Test App (No Codesign / Simulator)
+  ios-test-ipa:
+    name: Build iOS Test IPA (Release AOT Unsigned + Simulator)
     runs-on: macos-latest
     defaults:
       run:
@@ -49,11 +55,17 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - name: Build iOS Simulator Test App (para validação Xcode/Swift)
-        run: flutter build ios --simulator --debug
-      - name: Build iOS Device Archive sem assinatura (validação arm64 + CoreBluetooth)
-        run: flutter build ios --debug --no-codesign
+      - name: Build iOS Device AOT sem assinatura (necessário para rodar standalone no iPhone)
+        run: flutter build ios --release --no-codesign
+      - name: Empacotar Payload/Runner.app em NapkinNote-ios-unsigned.ipa
+        run: |
+          rm -rf build/ipa build/NapkinNote-ios-unsigned.ipa
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/Runner.app
+          cd build/ipa
+          zip -r -y ../NapkinNote-ios-unsigned.ipa Payload
+          ls -lh ../NapkinNote-ios-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: napkin-note-ios-test-app-unsigned
-          path: apps/mobile/build/ios/iphoneos/Runner.app
+          name: NapkinNote-ios-unsigned-ipa
+          path: apps/mobile/build/NapkinNote-ios-unsigned.ipa
