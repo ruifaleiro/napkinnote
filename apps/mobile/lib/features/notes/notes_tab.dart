@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../../core/models/napkin_models.dart';
 import '../../core/state/app_controller.dart';
 import '../../core/theme/napkin_theme.dart';
@@ -85,6 +86,20 @@ class NotesTab extends StatelessWidget {
             preferReadableFont: controller.preferReadableNoteFont,
           ),
           const SizedBox(height: 12),
+          if (note.isReply && note.canInviteBond) ...[
+            ElevatedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => BondInvitePromptScreen(
+                    controller: controller,
+                    peerNickname: note.peerNickname,
+                  ),
+                ),
+              ),
+              child: const Text('Guardar este laço?'),
+            ),
+            const SizedBox(height: 8),
+          ],
           Row(
             children: [
               if (!note.isReply)
@@ -93,7 +108,16 @@ class NotesTab extends StatelessWidget {
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, NapkinTheme.minTouchTarget),
                     ),
-                    onPressed: () => controller.declineFirstNoteSilently(note.messageId),
+                    onPressed: () {
+                      controller.declineFirstNoteSilently(note.messageId);
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => SilentDeclineConfirmedScreen(
+                            preferReadableNoteFont: controller.preferReadableNoteFont,
+                          ),
+                        ),
+                      );
+                    },
                     child: const Text('Deixar passar'),
                   ),
                 ),
@@ -118,6 +142,108 @@ class NotesTab extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Tela 15: "Guardar este laço?" com Nappi e Notty juntos.
+class BondInvitePromptScreen extends StatelessWidget {
+  const BondInvitePromptScreen({
+    super.key,
+    required this.controller,
+    required this.peerNickname,
+  });
+
+  final NapkinAppController controller;
+  final String peerNickname;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Guardar este laço?')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SvgPicture.asset('assets/brand/Nappi.svg', height: 96, semanticsLabel: 'Nappi'),
+                const SizedBox(width: 8),
+                SvgPicture.asset('assets/brand/Notty.svg', height: 96, semanticsLabel: 'Notty'),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Convidar $peerNickname para um Laço Casual (7 dias)?',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 10),
+            NapkinPaperCard(
+              text:
+                  'Se os dois aceitarem, vocês continuam pela aba Laços via internet. O histórico temporário do Círculo expira e a localização não acompanha.',
+              preferReadableFont: controller.preferReadableNoteFont,
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Convite preparado para $peerNickname. A confirmação depende do aceite recíproco no servidor.',
+                    ),
+                  ),
+                );
+                Navigator.of(context).pop();
+              },
+              child: const Text('Enviar convite de laço'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, NapkinTheme.minTouchTarget),
+              ),
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Agora não'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Tela 32: "Tudo certo" — Recusa silenciosa concluída.
+class SilentDeclineConfirmedScreen extends StatelessWidget {
+  const SilentDeclineConfirmedScreen({super.key, required this.preferReadableNoteFont});
+
+  final bool preferReadableNoteFont;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Tudo certo')),
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Você deixou este recadinho passar.', style: Theme.of(context).textTheme.headlineMedium),
+            const SizedBox(height: 12),
+            NapkinPaperCard(
+              text:
+                  'A outra pessoa não recebe aviso de recusa e não poderá enviar novos primeiros recados para você.',
+              preferReadableFont: preferReadableNoteFont,
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Voltar à caixa'),
+            ),
+          ],
+        ),
       ),
     );
   }

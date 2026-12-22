@@ -22,6 +22,14 @@ class _NapkinNoteAppState extends State<NapkinNoteApp> {
   int _tabIndex = 0;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget._controller == null) {
+      _controller.loadLocalPreferences();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _controller,

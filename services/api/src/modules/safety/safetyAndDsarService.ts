@@ -457,6 +457,40 @@ export class SafetyAndDsarService {
     return { ...record };
   }
 
+  getAppealForAccount(appealId: string, accountId: string): ModerationAppealRecord {
+    const appeal = this.appeals.get(appealId);
+    if (!appeal || appeal.accountId !== accountId) {
+      throw new DomainError(404, 'APPEAL_NOT_FOUND', 'Recurso não encontrado.');
+    }
+    return { ...appeal };
+  }
+
+  listAppealsForAccount(accountId: string): ModerationAppealRecord[] {
+    return [...this.appeals.values()]
+      .filter((a) => a.accountId === accountId)
+      .map((a) => ({ ...a }));
+  }
+
+  listReportsSubmittedBy(accountId: string): Array<{
+    reportId: string;
+    protocolCode: string;
+    severity: ReportSeverity;
+    reasonCode: ReportReasonCode;
+    status: SafetyReportRecord['status'];
+    createdAtMs: number;
+  }> {
+    return [...this.reports.values()]
+      .filter((r) => r.reporterAccountId === accountId)
+      .map((r) => ({
+        reportId: r.reportId,
+        protocolCode: r.protocolCode,
+        severity: r.severity,
+        reasonCode: r.reasonCode,
+        status: r.status,
+        createdAtMs: r.createdAtMs,
+      }));
+  }
+
   registerExpiredSessionTombstone(sessionId: string): void {
     this.expiredSessionTombstones.add(sessionId);
   }

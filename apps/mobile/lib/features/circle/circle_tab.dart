@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../core/models/napkin_models.dart';
@@ -6,6 +7,7 @@ import '../../core/theme/napkin_theme.dart';
 import '../../core/widgets/bond_garden_widgets.dart';
 import '../../core/widgets/napkin_paper_card.dart';
 import '../safety/safety_screens.dart';
+import 'circle_screens_extra.dart';
 
 /// Aba Círculo (Telas 05–12 e 17).
 /// Presença SEMPRE desligada na abertura; sem mapa, distância, direção ou ordenação por sinal.
@@ -137,7 +139,15 @@ class CircleTab extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => ComposeCircleNoteScreen(controller: controller, peer: peer),
+                builder: (_) => CirclePeerProfileScreen(
+                  controller: controller,
+                  peer: peer,
+                  onComposeNote: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ComposeCircleNoteScreen(controller: controller, peer: peer),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -309,11 +319,45 @@ class _ComposeCircleNoteScreenState extends State<ComposeCircleNoteScreen> {
             const SizedBox(height: 20),
             ElevatedButton(
               onPressed: (graphemeCount > 0 && graphemeCount <= 180 && _status != NoteDeliveryStatus.reviewing)
-                  ? () {
+                  ? () async {
                       setState(() {
                         _status = NoteDeliveryStatus.reviewing;
-                        _statusMessage = 'Aguardando revisão de segurança e confirmação do canal Bluetooth (sem fallback em nuvem).';
+                        _statusMessage =
+                            'Consultando canal Bluetooth em primeiro plano (sem fallback em nuvem)...';
                       });
+                      Map<String, dynamic> delivery;
+                      try {
+                        delivery = await widget.controller.bleChannel.sendEncryptedEnvelope(
+                          targetBleTokenHex: widget.peer.sessionId,
+                          encryptedEnvelopeBytes: Uint8List(0),
+                        );
+                      } catch (_) {
+                        delivery = const {
+                          'state': 'UNCONFIRMED',
+                          'reason': 'BLE_CHANNEL_UNAVAILABLE',
+                        };
+                      }
+                      if (!context.mounted) return;
+                      final delivered = delivery['state'] == 'DELIVERED_TO_DEVICE';
+                      setState(() {
+                        _status = delivered
+                            ? NoteDeliveryStatus.deliveredToDevice
+                            : NoteDeliveryStatus.unconfirmed;
+                        _statusMessage = null;
+                      });
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => DeliveryStatusScreen(
+                            peerNickname: widget.peer.nickname,
+                            deliveredToDevice: delivered,
+                            isReply: false,
+                            preferReadableNoteFont: widget.controller.preferReadableNoteFont,
+                            unconfirmedReason: delivered
+                                ? null
+                                : 'Canal BLE não confirmou recebimento (${delivery['reason'] ?? 'UNCONFIRMED'}). Sem reenvio automático e sem envio pela nuvem.',
+                          ),
+                        ),
+                      );
                     }
                   : null,
               child: const Text('Revisar e enviar por Bluetooth'),

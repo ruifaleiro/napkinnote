@@ -10,15 +10,26 @@ import {
   DEFAULT_APP_CONFIG,
   DomainError,
   type AppConfig,
+  type AvatarId,
   type Locale,
   type NoteKind,
 } from '../domain/types.ts';
-import { BondsService } from '../modules/bonds/bondsService.ts';
+import {
+  BondsService,
+  type PositiveReactionCode,
+  type RomanceStage,
+} from '../modules/bonds/bondsService.ts';
 import { DetailMediaService, LocalDeterministicMediaInspector } from '../modules/media/mediaService.ts';
-import { HybridLocalModerationProvider } from '../modules/moderation/moderationService.ts';
+import {
+  HybridLocalModerationProvider,
+  type NoteCategory,
+} from '../modules/moderation/moderationService.ts';
 import { CircleService } from '../modules/presence/circleService.ts';
 import { BusinessRulesRegistry } from '../modules/rules/rulesEngine.ts';
-import { SafetyAndDsarService } from '../modules/safety/safetyAndDsarService.ts';
+import {
+  SafetyAndDsarService,
+  type ReportReasonCode,
+} from '../modules/safety/safetyAndDsarService.ts';
 import { SystemClock, type ClockPort, type PresenceStorePort, type StoragePort } from '../ports/repositories.ts';
 
 export interface ApiRuntime {
@@ -250,12 +261,21 @@ export function createNapkinNoteApi(options?: {
         const body = await readJsonBody(req);
         const kind: NoteKind = body.kind === 'REPLY' ? 'REPLY' : 'FIRST_NOTE';
         const locale: Locale = body.locale === 'en-US' ? 'en-US' : 'pt-BR';
+        const rawCategory = typeof body.category === 'string' ? body.category : undefined;
+        const category: NoteCategory | undefined =
+          rawCategory === 'FRIENDSHIP' ||
+          rawCategory === 'FAMILY' ||
+          rawCategory === 'FLIRT' ||
+          rawCategory === 'ROMANCE'
+            ? rawCategory
+            : undefined;
         const result = await circleService.authorizeNoteForBle({
           senderAccountId: accountId,
           messageId: String(body.messageId ?? ''),
           senderSessionId: String(body.senderSessionId ?? ''),
           recipientSessionId: String(body.recipientSessionId ?? ''),
           kind,
+          ...(category ? { category } : {}),
           body: String(body.body ?? ''),
           locale,
         });
@@ -287,6 +307,224 @@ export function createNapkinNoteApi(options?: {
         return;
       }
 
+      if (method === 'GET' && path === '/v1/profile') {
+        const account = await storage.getAccount(accountId);
+        if (!account) {
+          throw new DomainError(404, 'ACCOUNT_NOT_FOUND', 'Conta não encontrada.');
+        }
+        sendJson(res, 200, {
+          accountId: account.accountId,
+          regionCode: account.regionCode,
+          status: account.status,
+          ageStatus: account.ageStatus,
+          nickname: account.nickname,
+          avatarId: account.avatarId,
+          interests: account.interests,
+          locale: account.locale,
+          hasApprovedDetailPhoto: account.hasApprovedDetailPhoto,
+          careProgress: bondsService.getAccountCareProgress(accountId),
+          datingModeEnabled: config.datingModeEnabled,
+        });
+        return;
+      }
+
+      if (method === 'PUT' && path === '/v1/profile') {
+        const account = await storage.getAccount(accountId);
+        if (!account || account.status !== 'ACTIVE') {
+          throw new DomainError(404, 'ACCOUNT_NOT_FOUND', 'Conta não encontrada ou inativa.');
+        }
+        const body = await readJsonBody(req);
+        const nextNickname = typeof body.nickname === 'string' ? body.nickname.trim() : account.nickname;
+        if (nextNickname.length < 2 || nextNickname.length > 32) {
+          throw new DomainError(400, 'INVALID_NICKNAME', 'Apelido deve ter entre 2 e 32 caracteres.');
+        }
+        const nickCheck = await moderation.moderateNote({
+          text: nextNickname,
+          locale: account.locale,
+          maxGraphemes: 32,
+        });
+        if (nickCheck.decision !== 'ALLOW') {
+          throw new DomainError(400, 'NICKNAME_MODERATED', 'Escolha outro apelido respeitoso e sem contatos externos.');
+        }
+        const rawAvatar = typeof body.avatarId === 'string' ? body.avatarId : account.avatarId;
+        const avatarId: AvatarId =
+          rawAvatar === 'nappi' || rawAvatar === 'notty' || rawAvatar === 'cacau' || rawAvatar === 'mel'
+            ? rawAvatar
+            : account.avatarId;
+        const interests = Array.isArray(body.interests)
+          ? body.interests.map((x) => String(x).trim()).filter(Boolean).slice(0, 6)
+          : account.interests;
+
+        const updated = { ...account, nickname: nextNickname, avatarId, interests };
+        await storage.saveAccount(updated);
+        sendJson(res, 200, {
+          accountId: updated.accountId,
+          nickname: updated.nickname,
+          avatarId: updated.avatarId,
+          interests: updated.interests,
+        });
+        return;
+      }
+
+      if (method === 'GET' && path === '/v1/rules') {
+        sendJson(res, 200, {
+          config: rulesRegistry.getConfig(),
+          activeRules: rulesRegistry.listRules(),
+        });
+        return;
+      }
+
+      if (method === 'GET' && path === '/v1/bonds') {
+        const locale: Locale = url.searchParams.get('locale') === 'en-US' ? 'en-US' : 'pt-BR';
+        const bonds = bondsService.listActiveBondsForUser(accountId, locale);
+        sendJson(res, 200, {
+          bonds,
+          careProgress: bondsService.getAccountCareProgress(accountId),
+        });
+        return;
+      }
+
+      if (method === 'POST' && path === '/v1/bonds/invites') {
+        const body = await readJsonBody(req);
+        const invite = await bondsService.createBondInvite({
+          inviterAccountId: accountId,
+          inviteeAccountId: String(body.inviteeAccountId ?? ''),
+          circleSessionId: String(body.circleSessionId ?? ''),
+        });
+        sendJson(res, 201, invite);
+        return;
+      }
+
+      const bondInviteRespondMatch = /^\/v1\/bonds\/invites\/([^/]+)\/respond$/.exec(path);
+      if (method === 'POST' && bondInviteRespondMatch) {
+        const body = await readJsonBody(req);
+        const result = await bondsService.respondToBondInvite({
+          inviteId: bondInviteRespondMatch[1]!,
+          circleSessionId: String(body.circleSessionId ?? ''),
+          responderAccountId: accountId,
+          accept: body.accept === true,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      const bondMessagesMatch = /^\/v1\/bonds\/([^/]+)\/messages$/.exec(path);
+      if (method === 'GET' && bondMessagesMatch) {
+        const messages = bondsService.getBondMessagesForMember(bondMessagesMatch[1]!, accountId);
+        sendJson(res, 200, { messages });
+        return;
+      }
+      if (method === 'POST' && bondMessagesMatch) {
+        const body = await readJsonBody(req);
+        const locale: Locale = body.locale === 'en-US' ? 'en-US' : 'pt-BR';
+        const rawCategory = typeof body.category === 'string' ? body.category : undefined;
+        const category: NoteCategory | undefined =
+          rawCategory === 'FRIENDSHIP' ||
+          rawCategory === 'FAMILY' ||
+          rawCategory === 'FLIRT' ||
+          rawCategory === 'ROMANCE'
+            ? rawCategory
+            : undefined;
+        const result = await bondsService.sendBondMessage({
+          bondId: bondMessagesMatch[1]!,
+          senderAccountId: accountId,
+          messageId: String(body.messageId ?? ''),
+          body: String(body.body ?? ''),
+          locale,
+          ...(category ? { category } : {}),
+        });
+        sendJson(res, result.status === 'SENT_TO_SERVER' ? 201 : 200, result);
+        return;
+      }
+
+      const bondReactionMatch = /^\/v1\/bonds\/([^/]+)\/reactions$/.exec(path);
+      if (method === 'POST' && bondReactionMatch) {
+        const body = await readJsonBody(req);
+        const rawCode = String(body.reactionCode ?? 'GRATEFUL');
+        const reactionCode: PositiveReactionCode =
+          rawCode === 'WARM' || rawCode === 'ENCOURAGING' || rawCode === 'CARE' || rawCode === 'GRATEFUL'
+            ? rawCode
+            : 'GRATEFUL';
+        const result = await bondsService.recordPositiveReaction({
+          bondId: bondReactionMatch[1]!,
+          messageId: String(body.messageId ?? ''),
+          reactorAccountId: accountId,
+          reactionCode,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      const bondFlirtMatch = /^\/v1\/bonds\/([^/]+)\/flirt$/.exec(path);
+      if (method === 'POST' && bondFlirtMatch) {
+        const body = await readJsonBody(req);
+        const result = await bondsService.setCasualFlirtIntent({
+          bondId: bondFlirtMatch[1]!,
+          accountId,
+          flirting: body.flirting === true,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      const bondRenewMatch = /^\/v1\/bonds\/([^/]+)\/renew$/.exec(path);
+      if (method === 'POST' && bondRenewMatch) {
+        const body = await readJsonBody(req);
+        const peerAccountId = String(body.peerAccountId ?? '');
+        const locale: Locale = body.locale === 'en-US' ? 'en-US' : 'pt-BR';
+        const result = await bondsService.renewBond({
+          bondId: bondRenewMatch[1]!,
+          confirmedByAccountIds: [accountId, peerAccountId],
+          locale,
+          celebrationNoteAccepted: body.celebrationNoteAccepted === true,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      const bondEvolveMatch = /^\/v1\/bonds\/([^/]+)\/evolve$/.exec(path);
+      if (method === 'POST' && bondEvolveMatch) {
+        const body = await readJsonBody(req);
+        const targetType = body.targetType === 'ROMANCE' ? 'ROMANCE' : 'FRIENDSHIP';
+        const rawStage = typeof body.romanceStage === 'string' ? body.romanceStage : undefined;
+        const romanceStage: RomanceStage | undefined =
+          rawStage === 'DATING' || rawStage === 'ENGAGED' || rawStage === 'MARRIED'
+            ? rawStage
+            : undefined;
+        const locale: Locale = body.locale === 'en-US' ? 'en-US' : 'pt-BR';
+        const result = await bondsService.evolveCasualBond({
+          bondId: bondEvolveMatch[1]!,
+          targetType,
+          ...(romanceStage ? { romanceStage } : {}),
+          confirmedByAccountIds: [accountId, String(body.peerAccountId ?? '')],
+          locale,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      const bondMuteMatch = /^\/v1\/bonds\/([^/]+)\/mute$/.exec(path);
+      if (method === 'POST' && bondMuteMatch) {
+        const body = await readJsonBody(req);
+        const result = await bondsService.muteBond({
+          bondId: bondMuteMatch[1]!,
+          accountId,
+          muted: body.muted === true,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      const bondDeleteMatch = /^\/v1\/bonds\/([^/]+)$/.exec(path);
+      if (method === 'DELETE' && bondDeleteMatch) {
+        const result = await bondsService.unbond({
+          bondId: bondDeleteMatch[1]!,
+          accountId,
+        });
+        sendJson(res, 200, result);
+        return;
+      }
+
       if (method === 'POST' && path === '/v1/safety/blocks') {
         const body = await readJsonBody(req);
         const result = await circleService.blockPeerBySession({
@@ -294,6 +532,101 @@ export function createNapkinNoteApi(options?: {
           targetSessionId: String(body.targetSessionId ?? ''),
         });
         sendJson(res, 201, result);
+        return;
+      }
+
+      if (method === 'POST' && path === '/v1/safety/reports') {
+        const body = await readJsonBody(req);
+        const locale: Locale = body.locale === 'en-US' ? 'en-US' : 'pt-BR';
+        const validReasons: ReportReasonCode[] = [
+          'HARASSMENT_OR_INSISTENCE',
+          'PROFANITY_OR_INSULT',
+          'SEXUAL_OR_INAPPROPRIATE',
+          'PERSONAL_DATA_EXPOSURE',
+          'IMMINENT_THREAT',
+          'RELIGIOUS_PRESSURE',
+          'SUSPECTED_MINOR_OR_CSAE',
+          'NON_CONSENSUAL_INTIMATE_IMAGE',
+          'OTHER',
+        ];
+        const rawReason = String(body.reasonCode ?? 'OTHER');
+        const reasonCode: ReportReasonCode = validReasons.includes(rawReason as ReportReasonCode)
+          ? (rawReason as ReportReasonCode)
+          : 'OTHER';
+        const excerpt =
+          typeof body.selectedEvidenceExcerpt === 'string' && body.selectedEvidenceExcerpt.trim().length > 0
+            ? body.selectedEvidenceExcerpt.trim()
+            : undefined;
+        const report = await safetyService.submitReport({
+          reporterAccountId: accountId,
+          reportedAccountId: String(body.reportedAccountId ?? ''),
+          reasonCode,
+          locale,
+          jurisdiction: String(body.jurisdiction ?? config.region),
+          ...(excerpt ? { selectedEvidenceExcerpt: excerpt } : {}),
+          alsoBlock: body.alsoBlock !== false,
+          postExitSupportChannel: body.postExitSupportChannel === true,
+        });
+        // Nunca devolver texto cifrado de evidência na resposta ao usuário
+        sendJson(res, 201, {
+          reportId: report.reportId,
+          protocolCode: report.protocolCode,
+          severity: report.severity,
+          status: report.status,
+          legalHold: report.legalHold,
+          createdAtMs: report.createdAtMs,
+        });
+        return;
+      }
+
+      if (method === 'GET' && path === '/v1/safety/reports') {
+        sendJson(res, 200, { reports: safetyService.listReportsSubmittedBy(accountId) });
+        return;
+      }
+
+      if (method === 'POST' && path === '/v1/moderation/appeals') {
+        const body = await readJsonBody(req);
+        const appeal = await safetyService.submitModerationAppeal({
+          accountId,
+          circleSessionId: String(body.circleSessionId ?? ''),
+          reasonCode: String(body.reasonCode ?? 'HELD_BY_MODERATION'),
+        });
+        sendJson(res, 201, appeal);
+        return;
+      }
+
+      if (method === 'GET' && path === '/v1/moderation/appeals') {
+        sendJson(res, 200, { appeals: safetyService.listAppealsForAccount(accountId) });
+        return;
+      }
+
+      const appealGetMatch = /^\/v1\/moderation\/appeals\/([^/]+)$/.exec(path);
+      if (method === 'GET' && appealGetMatch) {
+        const appeal = safetyService.getAppealForAccount(appealGetMatch[1]!, accountId);
+        sendJson(res, 200, appeal);
+        return;
+      }
+
+      if (method === 'POST' && path === '/v1/privacy/export') {
+        const body = await readJsonBody(req);
+        const dsar = await safetyService.submitDsar({
+          accountId,
+          requestType: 'PORTABILITY',
+          jurisdiction: String(body.jurisdiction ?? config.region),
+        });
+        sendJson(res, 200, dsar);
+        return;
+      }
+
+      if (method === 'POST' && path === '/v1/privacy/delete-account') {
+        const body = await readJsonBody(req);
+        const dsar = await safetyService.submitDsar({
+          accountId,
+          requestType: 'DELETION',
+          jurisdiction: String(body.jurisdiction ?? config.region),
+          onRemoveAccountMedia: (id) => mediaService.removePhotoForDeletion(id),
+        });
+        sendJson(res, 200, dsar);
         return;
       }
 

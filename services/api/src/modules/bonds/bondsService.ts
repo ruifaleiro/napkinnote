@@ -1320,6 +1320,26 @@ export class BondsService {
     return { ...this.getOrInitCareProgress(accountId) };
   }
 
+  listActiveBondsForUser(viewerAccountId: string, locale: Locale = 'pt-BR'): BondViewForUser[] {
+    const nowMs = this.clock.nowMs();
+    const views: BondViewForUser[] = [];
+    for (const bond of this.bondsById.values()) {
+      if (bond.status !== 'ACTIVE' || this.unbondedTombstones.has(bond.bondId)) continue;
+      if (bond.accountAId !== viewerAccountId && bond.accountBId !== viewerAccountId) continue;
+      if (nowMs > bond.expiresAtMs) {
+        this.terminateBondInternal(bond, 'EXPIRED', nowMs);
+        continue;
+      }
+      views.push(this.getBondViewForUser(bond.bondId, viewerAccountId, locale));
+    }
+    return views;
+  }
+
+  getBondMessagesForMember(bondId: string, accountId: string): BondMessageRecord[] {
+    this.requireActiveBondMember(bondId, accountId, this.clock.nowMs());
+    return this.getBondMessages(bondId);
+  }
+
   getBond(bondId: string): BondRecord | null {
     const found = this.bondsById.get(bondId);
     return found ? this.cloneBond(found) : null;

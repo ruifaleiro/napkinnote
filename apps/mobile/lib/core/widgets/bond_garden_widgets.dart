@@ -166,12 +166,15 @@ class RomanceCandidatesBadge extends StatelessWidget {
           children: [
             const Icon(Icons.favorite_outline_rounded, size: 16, color: NapkinTheme.actionPurple),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: NapkinTheme.textPrimary,
+            Flexible(
+              child: Text(
+                label,
+                softWrap: true,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: NapkinTheme.textPrimary,
+                ),
               ),
             ),
           ],

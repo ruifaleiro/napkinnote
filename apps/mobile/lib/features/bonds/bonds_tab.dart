@@ -6,6 +6,7 @@ import '../../core/theme/napkin_theme.dart';
 import '../../core/widgets/bond_garden_widgets.dart';
 import '../../core/widgets/napkin_paper_card.dart';
 import '../safety/safety_screens.dart';
+import 'bond_chat_screen.dart';
 
 /// Aba Laços (Telas 16, 26–28 + ADR-007 e ADR-008):
 /// - 3 Tipos de Laços: Laço Casual (7d->7d->15d x3), Laço de Amizade (30d sem romance) e Laço de Romance (30d exclusivo 1:1)
@@ -120,12 +121,25 @@ class BondsTab extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => BondChatScreen(controller: controller, bond: bond),
+              ),
+            ),
+            child: const Text('Abrir conversa e regar plantinha'),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(minimumSize: const Size(0, NapkinTheme.minTouchTarget)),
-                  onPressed: () => controller.unbondLocally(bond.bondId),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => UnbondConfirmScreen(controller: controller, bond: bond),
+                    ),
+                  ),
                   child: const Text('Desfazer laço'),
                 ),
               ),
