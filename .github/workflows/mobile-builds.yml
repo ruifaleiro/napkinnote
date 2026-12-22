@@ -1,0 +1,59 @@
+name: Napkin Note Mobile Test Builds (Android & iOS)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile/**'
+
+permissions:
+  contents: read
+
+jobs:
+  android-test-apk:
+    name: Build Android Test APK (Debug)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: napkin-note-android-debug-apk
+          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+
+  ios-test-build:
+    name: Build iOS Test App (No Codesign / Simulator)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - name: Build iOS Simulator Test App (para validação Xcode/Swift)
+        run: flutter build ios --simulator --debug
+      - name: Build iOS Device Archive sem assinatura (validação arm64 + CoreBluetooth)
+        run: flutter build ios --debug --no-codesign
+      - uses: actions/upload-artifact@v4
+        with:
+          name: napkin-note-ios-test-app-unsigned
+          path: apps/mobile/build/ios/iphoneos/Runner.app

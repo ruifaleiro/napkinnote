@@ -24,7 +24,17 @@ public final class NapkinBlePlugin: NSObject, FlutterPlugin, CBCentralManagerDel
             binaryMessenger: registrar.messenger()
         )
         let instance = NapkinBlePlugin()
+        NotificationCenter.default.addObserver(
+            instance,
+            selector: #selector(handleStopForegroundNotification),
+            name: Notification.Name("NapkinBleStopForeground"),
+            object: nil
+        )
         registrar.addMethodCallDelegate(instance, channel: channel)
+    }
+
+    @objc private func handleStopForegroundNotification() {
+        stopAll()
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {

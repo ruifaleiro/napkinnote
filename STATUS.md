@@ -1,7 +1,7 @@
 # STATUS.md — Continuidade Operacional da Napkin Note
 
 > Última atualização: 2026-12-22
-> Marcos concluídos: **Etapa 1 concluída** + **Frentes independentes das Etapas 3, 4, 5 e 6 + ADR-007/008/009 + Flutter 3.50.3 instalado e validado (`flutter test`)**
+> Marcos concluídos: **Etapa 1 concluída** + **Frentes independentes das Etapas 3, 4, 5 e 6 + ADR-007/008/009 + APK de Teste Android compilado (`app-debug.apk`) + Projeto de Teste iOS pronto (`Runner.xcworkspace` + CI `macos-latest`)**
 > Lançamento em produção (Brasil e todos os mercados EUA): **BLOQUEADO** (ver `compliance/PRONTIDAO_BRASIL.md` e `compliance/PRONTIDAO_EUA.md`)
 
 ---
@@ -26,7 +26,8 @@ Legenda oficial (Prompt Mestre §1): `implementado e testado` | `implementado se
 | Proteção, Denúncias, Recursos sem entrega tardia, DSAR e Restauração Anti-Ressurreição (`safetyAndDsarService.ts`) | `implementado e testado` | Protocolos reais `NN-RPT-*`/`NN-APL-*`, evidência cifrada AES-256-GCM, `PARTIALLY_RETAINED_LEGAL` e tombstones validados em `stage3-4-critical-scenarios.test.ts`. |
 | Painel Administrativo Isolado (`apps/admin`) com MFA TOTP RFC 6238 e RBAC segregado | `implementado e testado` | Segregação `MODERATOR` vs `SPECIALIST_CHILD_SAFETY` vs `AUDITOR` vs `INFRA` + interruptor de suspensão de novas entradas validado em HTTP real. |
 | App Mobile Flutter — Telas e Regras de UI (Onboarding, 4 abas Círculo/Recados/Laços/Perfil, Proteção, Papel dobrado, Plantinha, 3 Barrinhas, 4 Tipos de Recado e `widget_test.dart`) | `implementado e testado` | Validado com **Flutter 3.50.3 (stable)**: `flutter pub get` OK, `flutter analyze --no-fatal-infos` (0 erros/warnings) e `flutter test` (**2/2 testes aprovados**). |
-| Canais Nativos BLE (`NapkinBlePlugin.swift` e `NapkinBlePlugin.kt`) + Build Android/iOS em aparelhos físicos | `implementado sem teste` | Android SDK 36 detectado localmente (faltando `cmdline-tools` e aceite de licenças); build iOS exige macOS/Xcode; prova física BLE exige 2+ aparelhos reais. |
+| Build Android de Teste (`app-debug.apk` com `MainActivity.kt`, `NapkinBlePlugin.kt`, `AndroidManifest.xml` Android 12+, `ic_stat_napkin`, `R.raw.napkin_fifi`) | `implementado e testado` | Compilado com sucesso via `flutter build apk --debug` (`Android SDK 36`, `NDK 28.2.13676358`, `minSdk 23`). Transferência BLE real aguarda 2+ aparelhos físicos (Etapa 2). |
+| Projeto iOS de Teste (`Runner.xcworkspace`, `Info.plist`, `AppDelegate.swift`, `SceneDelegate.swift`, `NapkinBlePlugin.swift`, `napkin_fifi.caf` + `.github/workflows/mobile-builds.yml`) | `implementado sem teste` | Projeto Xcode e bridge CoreBluetooth prontos; compilação binária `.app`/`.ipa` exige macOS/Xcode local ou execução do workflow `macos-latest` no GitHub Actions. |
 | Infraestrutura Terraform (`infra/terraform/`) dev/staging/prod isolando BR (`sa-east-1`) e EUA (`us-east-1`) | `implementado sem teste` | `terraform`/`tofu` ausente neste host; produção bloqueada por default (`enable_br_prod=false`, `enable_us_prod=false`). |
 | Runbooks, Observabilidade, Orçamento USD/BRL e Matriz de Cenários Críticos 8.4 | `implementado e testado` | `RUNBOOKS_E_OBSERVABILIDADE.md`, `ORCAMENTO_USD_BRL.md`, `MATRIZ_CENARIOS_CRITICOS.md`. |
 | Conformidade BR/EUA (`compliance/matriz.csv`), Minutas PT-BR/EN-US e Relatórios de Prontidão | `implementado e testado` (revisão técnica; **pendente revisão jurídica local**) | Pesquisa atualizada 2026 (ECA Digital 15.211/2025, STF Art. 19 jun/2026, ANPD 15/19, COPPA 2026, TAKE IT DOWN Act 2026, 50 estados + DC, lojas). |
