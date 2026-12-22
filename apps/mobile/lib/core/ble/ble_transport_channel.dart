@@ -9,6 +9,7 @@ abstract class BleTransportChannel {
   Future<List<String>> getObservedTokensSnapshot();
   Future<void> startForegroundAdvertising(String rotatingBleTokenHex);
   Future<void> stopAllBleActivity();
+  Future<void> playFifiSound();
   Stream<List<String>> observeNearbyOpaqueTokens();
   Stream<Uint8List> observeIncomingEnvelopes();
   Future<Map<String, dynamic>> sendEncryptedEnvelope({
@@ -59,6 +60,15 @@ class NativePlatformBleTransport implements BleTransportChannel {
   @override
   Future<void> stopAllBleActivity() async {
     await _method.invokeMethod<void>('stopAllBleActivity');
+  }
+
+  @override
+  Future<void> playFifiSound() async {
+    try {
+      await _method.invokeMethod<void>('playFifiSound');
+    } catch (_) {
+      // Ignora em testes sem canal nativo
+    }
   }
 
   @override

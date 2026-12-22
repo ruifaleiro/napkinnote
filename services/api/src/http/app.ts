@@ -79,6 +79,26 @@ function sendJson(res: ServerResponse, statusCode: number, body: unknown): void 
   res.end(payload);
 }
 
+function logDevHttpOutcome(
+  isProduction: boolean,
+  method: string,
+  path: string,
+  statusCode: number,
+  extra?: Record<string, unknown>,
+): void {
+  if (isProduction) return;
+  // Nunca registra corpo de recado, apelido, token BLE ou coordenadas
+  console.log(
+    JSON.stringify({
+      event: 'dev_http_trace',
+      method,
+      path,
+      statusCode,
+      ...(extra ?? {}),
+    }),
+  );
+}
+
 /**
  * Autenticação de desenvolvimento/teste local da fatia 1:
  * aceita `Authorization: Bearer dev:<accountId>` apenas em ambiente não produtivo.
@@ -253,6 +273,7 @@ export function createNapkinNoteApi(options?: {
           bleEphemeralPublicKeyBase64: String(body.bleEphemeralPublicKeyBase64 ?? ''),
           explicitPresenceConsent: body.explicitPresenceConsent === true,
         });
+        logDevHttpOutcome(isProduction, method, path, 201, { sessionStarted: true });
         sendJson(res, 201, result);
         return;
       }
@@ -291,6 +312,10 @@ export function createNapkinNoteApi(options?: {
           sessionId: String(body.sessionId ?? ''),
           observedBleTokens: observed,
         });
+        logDevHttpOutcome(isProduction, method, path, 200, {
+          observedCount: observed.length,
+          matchedPeers: result.peers.length,
+        });
         sendJson(res, 200, result);
         return;
       }
@@ -317,6 +342,11 @@ export function createNapkinNoteApi(options?: {
           body: String(body.body ?? ''),
           locale,
         });
+        logDevHttpOutcome(isProduction, method, path, 200, {
+          authorizeStatus: result.status,
+          kind,
+          reasonCode: result.moderationFeedback?.reasonCode ?? null,
+        });
         sendJson(res, 200, result);
         return;
       }
@@ -330,6 +360,7 @@ export function createNapkinNoteApi(options?: {
           recipientSessionId: String(body.recipientSessionId ?? ''),
           bodySha256: String(body.bodySha256 ?? ''),
         });
+        logDevHttpOutcome(isProduction, method, path, 200, { receiptConfirmed: true });
         sendJson(res, 200, result);
         return;
       }

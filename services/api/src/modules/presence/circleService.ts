@@ -451,7 +451,11 @@ export class CircleService {
     }
 
     if (input.kind === 'FIRST_NOTE') {
-      if (pairState && pairState.status === 'FIRST_NOTE_PENDING_REPLY') {
+      if (
+        pairState &&
+        pairState.status === 'FIRST_NOTE_PENDING_REPLY' &&
+        pairState.initiatorAccountId === senderAccount.accountId
+      ) {
         return { status: 'UNAVAILABLE' };
       }
     } else {

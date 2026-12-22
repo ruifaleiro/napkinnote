@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.ContentResolver
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -104,6 +105,10 @@ class MainActivity : FlutterActivity() {
                             result.success(outcome)
                         }
                     }
+                    "playFifiSound" -> {
+                        playFifiSoundNative()
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -173,6 +178,17 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         blePlugin?.stopAllBleActivity()
         super.onDestroy()
+    }
+
+    private fun playFifiSoundNative() {
+        try {
+            val player = MediaPlayer.create(applicationContext, R.raw.napkin_fifi) ?: return
+            player.setOnCompletionListener { mp ->
+                mp.release()
+            }
+            player.start()
+        } catch (_: Throwable) {
+        }
     }
 
     private fun ensurePrivateNotificationChannelWithFifiSound() {

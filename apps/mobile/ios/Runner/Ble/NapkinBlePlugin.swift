@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreBluetooth
 import Foundation
 import Flutter
@@ -66,6 +67,7 @@ public final class NapkinBlePlugin: NSObject,
 
     private var scanEventSink: FlutterEventSink?
     private var incomingEnvelopeSink: FlutterEventSink?
+    private var audioPlayer: AVAudioPlayer?
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         let methodChannel = FlutterMethodChannel(
@@ -151,8 +153,26 @@ public final class NapkinBlePlugin: NSObject,
                 return
             }
             startFragmentedGattSend(targetToken: targetToken, payload: typedData.data, result: result)
+        case "playFifiSound":
+            playFifiSoundNative()
+            result(nil)
         default:
             result(FlutterMethodNotImplemented)
+        }
+    }
+
+    private func playFifiSoundNative() {
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+            try AVAudioSession.sharedInstance().setActive(true)
+            guard let url = Bundle.main.url(forResource: "napkin_fifi", withExtension: "caf") else {
+                return
+            }
+            audioPlayer = try AVAudioPlayer(contentsOf: url)
+            audioPlayer?.prepareToPlay()
+            audioPlayer?.play()
+        } catch {
+            // Ignora falha de áudio silenciosamente
         }
     }
 

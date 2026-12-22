@@ -4,6 +4,7 @@ import '../../core/models/napkin_models.dart';
 import '../../core/state/app_controller.dart';
 import '../../core/theme/napkin_theme.dart';
 import '../../core/widgets/napkin_paper_card.dart';
+import '../circle/circle_tab.dart';
 import '../safety/safety_screens.dart';
 
 /// Aba Recados (Telas 13–15, 25 e 32).
@@ -86,6 +87,35 @@ class NotesTab extends StatelessWidget {
             preferReadableFont: controller.preferReadableNoteFont,
           ),
           const SizedBox(height: 12),
+          ElevatedButton(
+            onPressed: () {
+              final matchingPeer = controller.nearbyPeers.cast<NearbyPeerModel?>().firstWhere(
+                    (p) => p?.sessionId == note.peerSessionId,
+                    orElse: () => null,
+                  );
+              final targetPeer = matchingPeer ??
+                  NearbyPeerModel(
+                    sessionId: note.peerSessionId,
+                    nickname: note.peerNickname,
+                    avatar: note.peerAvatar,
+                    interests: const [],
+                    hasApprovedDetailPhoto: false,
+                    detailCaption: null,
+                    canReceiveFirstNote: true,
+                  );
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ComposeCircleNoteScreen(
+                    controller: controller,
+                    peer: targetPeer,
+                    isReply: true,
+                  ),
+                ),
+              );
+            },
+            child: const Text('Responder por Bluetooth'),
+          ),
+          const SizedBox(height: 8),
           if (note.isReply && note.canInviteBond) ...[
             ElevatedButton(
               onPressed: () => Navigator.of(context).push(

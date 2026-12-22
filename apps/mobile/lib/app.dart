@@ -17,15 +17,29 @@ class NapkinNoteApp extends StatefulWidget {
   State<NapkinNoteApp> createState() => _NapkinNoteAppState();
 }
 
-class _NapkinNoteAppState extends State<NapkinNoteApp> {
+class _NapkinNoteAppState extends State<NapkinNoteApp> with WidgetsBindingObserver {
   late final NapkinAppController _controller = widget._controller ?? NapkinAppController();
   int _tabIndex = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget._controller == null) {
       _controller.loadLocalPreferences();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _controller.resumeCircleForegroundBle();
     }
   }
 

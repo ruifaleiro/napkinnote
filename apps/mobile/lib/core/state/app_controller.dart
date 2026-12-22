@@ -179,6 +179,23 @@ class NapkinAppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> previewFifiSound() async {
+    await bleChannel.playFifiSound();
+  }
+
+  /// Ao voltar ao primeiro plano (ex.: após desbloquear tela ou fechar diálogo de permissão),
+  /// religa o anúncio BLE e envia heartbeat imediato se o Círculo estiver ativo.
+  Future<void> resumeCircleForegroundBle() async {
+    if (presenceState != CirclePresenceState.active) return;
+    final token = activeRotatingBleToken;
+    if (token != null) {
+      try {
+        await bleChannel.startForegroundAdvertising(token);
+      } catch (_) {}
+    }
+    await refreshNearbyPeersNow();
+  }
+
   Future<ApiHealthResult> checkApiHealth() async {
     final result = await apiClient.checkHealth();
     lastApiReachable = result.reachable;
@@ -449,6 +466,9 @@ class NapkinAppController extends ChangeNotifier {
           canInviteBond: isReply,
         ),
       );
+      if (notificationSoundFifiEnabled) {
+        bleChannel.playFifiSound();
+      }
       notifyListeners();
 
       final recipientSessionId = activeCircleSessionId;

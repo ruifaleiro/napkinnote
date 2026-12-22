@@ -273,10 +273,16 @@ class CircleTab extends StatelessWidget {
 /// Composição de recado no Círculo com escolha obrigatória do tipo (Amizade, Familiar, Flerte, Romance),
 /// limite de 180 grafemas e aviso transparente de moderação antes do envio por Bluetooth.
 class ComposeCircleNoteScreen extends StatefulWidget {
-  const ComposeCircleNoteScreen({super.key, required this.controller, required this.peer});
+  const ComposeCircleNoteScreen({
+    super.key,
+    required this.controller,
+    required this.peer,
+    this.isReply = false,
+  });
 
   final NapkinAppController controller;
   final NearbyPeerModel peer;
+  final bool isReply;
 
   @override
   State<ComposeCircleNoteScreen> createState() => _ComposeCircleNoteScreenState();
@@ -345,10 +351,13 @@ class _ComposeCircleNoteScreenState extends State<ComposeCircleNoteScreen> {
                         _statusMessage =
                             'Revisando segurança e enviando pelo Bluetooth direto (sem fallback em nuvem)...';
                       });
+                      final autoIsReply = widget.isReply ||
+                          widget.controller.circleNotes.any((n) => n.peerSessionId == widget.peer.sessionId);
                       final outcome = await widget.controller.sendCircleNoteToPeer(
                         peer: widget.peer,
                         category: _selectedCategory,
                         body: _textCtrl.text.trim(),
+                        isReply: autoIsReply,
                       );
                       if (!context.mounted) return;
                       setState(() => _statusMessage = null);
@@ -378,7 +387,7 @@ class _ComposeCircleNoteScreenState extends State<ComposeCircleNoteScreen> {
                           builder: (_) => DeliveryStatusScreen(
                             peerNickname: widget.peer.nickname,
                             deliveredToDevice: delivered,
-                            isReply: false,
+                            isReply: autoIsReply,
                             preferReadableNoteFont: widget.controller.preferReadableNoteFont,
                             unconfirmedReason: delivered ? null : outcome.reason,
                           ),
