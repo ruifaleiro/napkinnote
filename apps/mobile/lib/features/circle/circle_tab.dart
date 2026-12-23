@@ -389,6 +389,7 @@ class _ComposeCircleNoteScreenState extends State<ComposeCircleNoteScreen> {
                             deliveredToDevice: delivered,
                             isReply: autoIsReply,
                             preferReadableNoteFont: widget.controller.preferReadableNoteFont,
+                            controller: widget.controller,
                             unconfirmedReason: delivered ? null : outcome.reason,
                           ),
                         ),

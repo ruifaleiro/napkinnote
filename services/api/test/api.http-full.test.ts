@@ -270,3 +270,102 @@ test('API HTTP completa (Etapas 3/4): perfil, regras, laços, categorias + IA, r
     );
   }
 });
+
+test('ADR-010 HTTP: código de convite temporário (6 chars), painel de convites e envio cadenciado (cooldown + aguardar resposta)', async () => {
+  const clock = new ManualClock(Date.UTC(2026, 11, 22, 21, 30, 0));
+  const api = createNapkinNoteApi({ clock });
+  await api.storage.saveAccount(makeAccount('acc-marido', 'Rui'));
+  await api.storage.saveAccount(makeAccount('acc-esposa', 'Mariana'));
+
+  await new Promise<void>((resolve) => api.server.listen(0, '127.0.0.1', resolve));
+  const addr = api.server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    // 1. Rui gera código temporário de 6 caracteres (10 min, uso único)
+    const codeRes = await httpJson(baseUrl, 'POST', '/v1/bonds/invite-codes', 'dev:acc-marido');
+    assert.equal(codeRes.status, 201);
+    const code = String(codeRes.json.code);
+    assert.equal(code.length, 6);
+
+    // 2. Mariana busca/resgata o código -> cria convite pendente para aceite mútuo
+    const redeemRes = await httpJson(baseUrl, 'POST', '/v1/bonds/invite-codes/redeem', 'dev:acc-esposa', {
+      code,
+    });
+    assert.equal(redeemRes.status, 201);
+    const inviteId = String(redeemRes.json.inviteId);
+
+    // 3. Rui vê o convite no painel de convites recebidos e aceita
+    const invitesRes = await httpJson(baseUrl, 'GET', '/v1/bonds/invites', 'dev:acc-marido');
+    assert.equal(invitesRes.status, 200);
+    assert.equal((invitesRes.json.received as unknown[]).length, 1);
+
+    const acceptRes = await httpJson(
+      baseUrl,
+      'POST',
+      `/v1/bonds/invites/${inviteId}/respond`,
+      'dev:acc-marido',
+      { accept: true },
+    );
+    assert.equal(acceptRes.status, 200);
+    assert.equal(acceptRes.json.status, 'ACCEPTED');
+    const bondId = String((acceptRes.json.bond as Record<string, unknown>).bondId);
+
+    // 4. Envio cadenciado: 1º recadinho passa; 2º imediato é bloqueado por BOND_CADENCE_COOLDOWN (429)
+    const m1 = await httpJson(baseUrl, 'POST', `/v1/bonds/${bondId}/messages`, 'dev:acc-marido', {
+      messageId: randomUUID(),
+      category: 'FRIENDSHIP',
+      body: 'Passando para deixar um recadinho gentil para você!',
+      locale: 'pt-BR',
+    });
+    assert.equal(m1.status, 201);
+
+    const m2TooFast = await httpJson(baseUrl, 'POST', `/v1/bonds/${bondId}/messages`, 'dev:acc-marido', {
+      messageId: randomUUID(),
+      category: 'FRIENDSHIP',
+      body: 'Mais uma mensagem rápida tipo chat',
+      locale: 'pt-BR',
+    });
+    assert.equal(m2TooFast.status, 429);
+    assert.equal(m2TooFast.json.code, 'BOND_CADENCE_COOLDOWN');
+
+    // Após 3 minutos de cadência, o 2º recadinho é liberado; o 3º sem resposta do par pede aguardar resposta
+    clock.advanceMs(185 * 1000);
+    const m2Ok = await httpJson(baseUrl, 'POST', `/v1/bonds/${bondId}/messages`, 'dev:acc-marido', {
+      messageId: randomUUID(),
+      category: 'FRIENDSHIP',
+      body: 'Lembrei de desejar uma ótima noite!',
+      locale: 'pt-BR',
+    });
+    assert.equal(m2Ok.status, 201);
+
+    clock.advanceMs(185 * 1000);
+    const m3WaitReply = await httpJson(baseUrl, 'POST', `/v1/bonds/${bondId}/messages`, 'dev:acc-marido', {
+      messageId: randomUUID(),
+      category: 'FRIENDSHIP',
+      body: 'Terceiro recadinho seguido sem resposta',
+      locale: 'pt-BR',
+    });
+    assert.equal(m3WaitReply.status, 429);
+    assert.equal(m3WaitReply.json.code, 'BOND_WAIT_FOR_REPLY');
+
+    // Quando Mariana envia seu recadinho, o turno se renova com naturalidade
+    const reply = await httpJson(baseUrl, 'POST', `/v1/bonds/${bondId}/messages`, 'dev:acc-esposa', {
+      messageId: randomUUID(),
+      category: 'FRIENDSHIP',
+      body: 'Obrigada pelo carinho! Adorei o recadinho.',
+      locale: 'pt-BR',
+    });
+    assert.equal(reply.status, 201);
+
+    const bondsView = await httpJson(baseUrl, 'GET', '/v1/bonds', 'dev:acc-marido');
+    assert.equal(bondsView.status, 200);
+    const bondEntry = (bondsView.json.bonds as Array<Record<string, unknown>>)[0]!;
+    assert.equal(bondEntry.peerNickname, 'Mariana');
+    assert.equal((bondEntry.cadence as Record<string, unknown>).canSendNow, true);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      api.server.close((err) => (err ? reject(err) : resolve())),
+    );
+  }
+});

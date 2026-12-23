@@ -79,7 +79,7 @@ void main() {
     expect(find.text('2 Candidatos a Laço de Romance'), findsOneWidget);
     expect(find.text('Flerte mútuo • etapa 2/5'), findsOneWidget);
 
-    final openChatBtn = find.text('Abrir conversa e regar plantinha');
+    final openChatBtn = find.text('Abrir caderno de recadinhos');
     await tester.ensureVisible(openChatBtn);
     await tester.tap(openChatBtn);
     await tester.pumpAndSettle();
@@ -191,5 +191,71 @@ void main() {
 
     expect(avatarAssetPath(AvatarChoice.cacau), 'assets/brand/Cacau.svg');
     expect(avatarAssetPath(AvatarChoice.mel), 'assets/brand/Mel.svg');
+  });
+
+  testWidgets('ADR-010: Aba Laços separa por tipo, exibe painel Novos Laços e ritmo cadenciado',
+      (tester) async {
+    _setPhoneViewport(tester);
+    final controller = NapkinAppController()
+      ..completeOnboarding(userNickname: 'Rui', avatar: AvatarChoice.nappi);
+
+    controller.bonds.addAll(const [
+      BondModel(
+        bondId: 'b-rom',
+        peerNickname: 'Mariana',
+        peerAvatar: AvatarChoice.mel,
+        bondType: BondType.romance,
+        romanceStage: RomanceStage.married,
+        lifecycleLabel: 'Celebração 30d',
+        isMutualFlirt: false,
+        peerRomanceCandidateCount: null,
+        progressBar: null,
+        celebrationSuggestions: ['Um café juntos este mês!'],
+        muted: false,
+        cadence: BondCadenceModel(canSendNow: false, cooldownRemainingSeconds: 150),
+      ),
+      BondModel(
+        bondId: 'b-ami',
+        peerNickname: 'Teo',
+        peerAvatar: AvatarChoice.cacau,
+        bondType: BondType.friendship,
+        romanceStage: null,
+        lifecycleLabel: 'Renovação 30d',
+        isMutualFlirt: false,
+        peerRomanceCandidateCount: null,
+        progressBar: null,
+        celebrationSuggestions: [],
+        muted: false,
+      ),
+    ]);
+    controller.receivedBondInvites.add(
+      const PendingBondInviteModel(
+        inviteId: 'inv-1',
+        peerNickname: 'Bia',
+        peerAvatar: AvatarChoice.notty,
+        isReceived: true,
+        sourceLabel: 'Via código temporário',
+      ),
+    );
+
+    await tester.pumpWidget(NapkinNoteApp(controller: controller));
+    await tester.tap(find.text('Laços'));
+    await tester.pumpAndSettle();
+
+    // Filtro Romance mostra somente Mariana (e mostra selo de ritmo cadenciado)
+    await tester.tap(find.text('Romance'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mariana'), findsOneWidget);
+    expect(find.text('Teo'), findsNothing);
+    expect(find.textContaining('Ritmo de guardanapo'), findsOneWidget);
+
+    // Painel Novos Laços mostra convite recebido e busca por código de 6 caracteres
+    final newBondsChip = find.text('Novos Laços (1)');
+    await tester.ensureVisible(newBondsChip);
+    await tester.tap(newBondsChip);
+    await tester.pumpAndSettle();
+    expect(find.text('Convites recebidos'), findsOneWidget);
+    expect(find.text('Bia'), findsOneWidget);
+    expect(find.text('Código de 6 caracteres'), findsOneWidget);
   });
 }

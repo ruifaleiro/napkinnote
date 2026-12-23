@@ -39,5 +39,12 @@
       "FLOR": 60,
       "FRUTO": 100
     }
+  },
+  "cadence": {
+    "enabled": true,
+    "sameBondCooldownSeconds": 180,
+    "maxUnansweredConsecutiveNotesPerBond": 2,
+    "redirectToBondsAfterSend": true,
+    "inviteCodeTtlSeconds": 600
   }
 }

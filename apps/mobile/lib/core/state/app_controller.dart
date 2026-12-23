@@ -68,6 +68,8 @@ class NapkinAppController extends ChangeNotifier {
 
   CirclePresenceState presenceState = CirclePresenceState.off;
   int remainingSessionMinutes = 0;
+  int selectedTabIndex = 0; // 0=Círculo, 1=Recados, 2=Laços, 3=Perfil
+  String? bondsHeaderBanner;
 
   // Estado ao vivo da sessão do Círculo (API + BLE em primeiro plano)
   String? activeCircleSessionId;
@@ -76,6 +78,12 @@ class NapkinAppController extends ChangeNotifier {
   bool circleBusy = false;
   int observedBleTokenCount = 0;
   String _deviceAccountId = _generateRandomAccountId();
+
+  // Painel de Novos Laços e Convites
+  final List<PendingBondInviteModel> receivedBondInvites = <PendingBondInviteModel>[];
+  final List<PendingBondInviteModel> sentBondInvites = <PendingBondInviteModel>[];
+  String? myGeneratedInviteCode;
+  bool bondsRefreshing = false;
 
   Timer? _circlePollTimer;
   StreamSubscription<List<String>>? _scanSub;
@@ -194,6 +202,115 @@ class NapkinAppController extends ChangeNotifier {
       } catch (_) {}
     }
     await refreshNearbyPeersNow();
+  }
+
+  void switchToTab(int idx, {String? bondsBanner}) {
+    selectedTabIndex = idx;
+    if (bondsBanner != null) {
+      bondsHeaderBanner = bondsBanner;
+    }
+    notifyListeners();
+    if (idx == 2) {
+      refreshBondsAndInvites();
+    }
+  }
+
+  void clearBondsBanner() {
+    bondsHeaderBanner = null;
+    notifyListeners();
+  }
+
+  Future<void> _ensureDevAccountBootstrapped() async {
+    if (apiClient.bearerToken == null || apiClient.bearerToken!.isEmpty) {
+      await apiClient.bootstrapDevAccount(
+        accountId: _deviceAccountId,
+        nickname: nickname.isEmpty ? 'Participante' : nickname,
+        avatar: selectedAvatar,
+      );
+    }
+  }
+
+  Future<void> refreshBondsAndInvites() async {
+    if (bondsRefreshing) return;
+    bondsRefreshing = true;
+    notifyListeners();
+    try {
+      await _ensureDevAccountBootstrapped();
+      final fetchedBonds = await apiClient.fetchBonds();
+      final fetchedInvites = await apiClient.fetchPendingInvites();
+      if (fetchedBonds.isNotEmpty || lastApiReachable) {
+        bonds
+          ..clear()
+          ..addAll(fetchedBonds);
+      }
+      if (fetchedInvites.ok) {
+        receivedBondInvites
+          ..clear()
+          ..addAll(fetchedInvites.received);
+        sentBondInvites
+          ..clear()
+          ..addAll(fetchedInvites.sent);
+      }
+    } finally {
+      bondsRefreshing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadBondMessages(String bondId) async {
+    await _ensureDevAccountBootstrapped();
+    final fetched = await apiClient.fetchBondMessages(
+      bondId: bondId,
+      selfAccountId: _deviceAccountId,
+    );
+    if (fetched.isNotEmpty) {
+      bondMessages[bondId] = fetched;
+      notifyListeners();
+    }
+  }
+
+  Future<String?> generateMyInviteCode() async {
+    await _ensureDevAccountBootstrapped();
+    final code = await apiClient.generateInviteCode();
+    if (code != null) {
+      myGeneratedInviteCode = code;
+      notifyListeners();
+    }
+    return code;
+  }
+
+  Future<({bool ok, String message})> redeemPeerInviteCode(String code) async {
+    await _ensureDevAccountBootstrapped();
+    final res = await apiClient.redeemInviteCode(code);
+    if (res.ok) {
+      await refreshBondsAndInvites();
+    }
+    return res;
+  }
+
+  Future<({bool ok, String message})> inviteCirclePeerToBond(String peerSessionId) async {
+    await _ensureDevAccountBootstrapped();
+    final circleSessionId = activeCircleSessionId;
+    if (circleSessionId == null) {
+      return (ok: false, message: 'Entre no Círculo primeiro para enviar convite presencial.');
+    }
+    final res = await apiClient.createCircleBondInvite(
+      inviteeSessionId: peerSessionId,
+      circleSessionId: circleSessionId,
+    );
+    if (res.ok) {
+      await refreshBondsAndInvites();
+    }
+    return res;
+  }
+
+  Future<bool> respondToPendingInvite(String inviteId, {required bool accept}) async {
+    await _ensureDevAccountBootstrapped();
+    final ok = await apiClient.respondToBondInvite(inviteId: inviteId, accept: accept);
+    if (ok) {
+      await refreshBondsAndInvites();
+    }
+    return ok;
   }
 
   Future<ApiHealthResult> checkApiHealth() async {
@@ -593,6 +710,11 @@ class NapkinAppController extends ChangeNotifier {
       positiveReactionCode: reactionCode,
     );
     bondMessages[bondId] = mutable;
+    apiClient.recordBondReaction(
+      bondId: bondId,
+      messageId: messageId,
+      reactionCode: reactionCode,
+    );
     notifyListeners();
   }
 

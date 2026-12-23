@@ -103,6 +103,22 @@ export interface BondMessageRecord {
   sentAtMs: number;
 }
 
+export interface BondCadenceStatus {
+  canSendNow: boolean;
+  cooldownRemainingSeconds: number;
+  nextAllowedSendAtMs: number | null;
+  waitingForReply: boolean;
+  consecutiveUnansweredBySender: number;
+}
+
+export interface EphemeralInviteCodeRecord {
+  code: string;
+  creatorAccountId: string;
+  createdAtMs: number;
+  expiresAtMs: number;
+  used: boolean;
+}
+
 export interface BondViewForUser {
   bond: BondRecord;
   isMutualFlirt: boolean;
@@ -118,6 +134,9 @@ export interface BondViewForUser {
   canEvolveToFriendship: boolean;
   canEvolveToRomance: boolean;
   celebrationSuggestions: string[];
+  cadence: BondCadenceStatus;
+  lastMessagePreview: string | null;
+  lastMessageAtMs: number | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -170,6 +189,8 @@ export class BondsService {
   private readonly activeRomanceBondByAccount = new Map<string, string>(); // Exclusividade 1:1
   private readonly careProgressByAccount = new Map<string, AccountCareProgress>();
   private readonly unbondedTombstones = new Set<string>();
+  private readonly inviteRecordsById = new Map<string, BondInviteRecord>();
+  private readonly ephemeralInviteCodes = new Map<string, EphemeralInviteCodeRecord>();
 
   constructor(deps: {
     storage: StoragePort;
@@ -483,6 +504,7 @@ export class BondsService {
     };
 
     await this.storage.addPendingBondInvite(invite);
+    this.inviteRecordsById.set(invite.inviteId, invite);
     this.audit.append({
       occurredAtMs: nowMs,
       actorType: 'USER',
@@ -494,6 +516,258 @@ export class BondsService {
     });
 
     return invite;
+  }
+
+  createEphemeralInviteCode(creatorAccountId: string): EphemeralInviteCodeRecord {
+    const nowMs = this.clock.nowMs();
+    const ttlSec = this.rulesRegistry.getConfig().cadence.inviteCodeTtlSeconds;
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    do {
+      code = '';
+      const seed = randomUUID().replace(/-/g, '');
+      for (let i = 0; i < 6; i += 1) {
+        const idx = parseInt(seed.slice(i * 2, i * 2 + 2), 16) % alphabet.length;
+        code += alphabet[idx]!;
+      }
+    } while (this.ephemeralInviteCodes.has(code));
+
+    const record: EphemeralInviteCodeRecord = {
+      code,
+      creatorAccountId,
+      createdAtMs: nowMs,
+      expiresAtMs: nowMs + ttlSec * 1000,
+      used: false,
+    };
+    this.ephemeralInviteCodes.set(code, record);
+
+    this.audit.append({
+      occurredAtMs: nowMs,
+      actorType: 'USER',
+      actorId: creatorAccountId,
+      action: 'BOND_INVITE_CODE_GENERATED',
+      resourceType: 'bond_invite_code',
+      resourceId: code,
+    });
+
+    return { ...record };
+  }
+
+  async redeemInviteCode(params: {
+    redeemerAccountId: string;
+    code: string;
+  }): Promise<BondInviteRecord> {
+    const nowMs = this.clock.nowMs();
+    const normalized = params.code.trim().toUpperCase();
+    const entry = this.ephemeralInviteCodes.get(normalized);
+    if (!entry || entry.used || nowMs > entry.expiresAtMs) {
+      throw new DomainError(404, 'INVITE_CODE_INVALID', 'Código de convite inválido ou expirado.');
+    }
+    if (entry.creatorAccountId === params.redeemerAccountId) {
+      throw new DomainError(400, 'SELF_INVITE_FORBIDDEN', 'Você não pode usar o próprio código de convite.');
+    }
+    const blocked = await this.storage.isBlockedEitherWay(
+      params.redeemerAccountId,
+      entry.creatorAccountId,
+    );
+    if (blocked) {
+      throw new DomainError(409, 'INVITE_UNAVAILABLE', 'Não foi possível concluir este convite.');
+    }
+
+    const pairKey = makePairKey(params.redeemerAccountId, entry.creatorAccountId);
+    const existingBondId = this.bondIdByPairKey.get(pairKey);
+    if (existingBondId) {
+      const existingBond = this.bondsById.get(existingBondId);
+      if (existingBond && existingBond.status === 'ACTIVE' && !this.unbondedTombstones.has(existingBondId)) {
+        throw new DomainError(409, 'BOND_ALREADY_ACTIVE', 'Vocês já possuem um Laço ativo.');
+      }
+    }
+
+    entry.used = true;
+    const invite: BondInviteRecord = {
+      inviteId: randomUUID(),
+      pairKey,
+      inviterAccountId: params.redeemerAccountId,
+      inviteeAccountId: entry.creatorAccountId,
+      circleSessionId: `code:${normalized}`,
+      status: 'PENDING',
+      createdAtMs: nowMs,
+    };
+    this.inviteRecordsById.set(invite.inviteId, invite);
+
+    this.audit.append({
+      occurredAtMs: nowMs,
+      actorType: 'USER',
+      actorId: params.redeemerAccountId,
+      action: 'BOND_INVITE_CODE_REDEEMED',
+      resourceType: 'bond_invite',
+      resourceId: invite.inviteId,
+    });
+
+    return { ...invite };
+  }
+
+  listPendingInvitesForUser(accountId: string): {
+    received: BondInviteRecord[];
+    sent: BondInviteRecord[];
+  } {
+    const received: BondInviteRecord[] = [];
+    const sent: BondInviteRecord[] = [];
+    for (const inv of this.inviteRecordsById.values()) {
+      if (inv.status !== 'PENDING') continue;
+      if (inv.inviteeAccountId === accountId) received.push({ ...inv });
+      if (inv.inviterAccountId === accountId) sent.push({ ...inv });
+    }
+    return { received, sent };
+  }
+
+  async respondToInviteById(params: {
+    inviteId: string;
+    responderAccountId: string;
+    accept: boolean;
+  }): Promise<{ status: 'ACCEPTED' | 'DECLINED'; bond?: BondRecord }> {
+    const cached = this.inviteRecordsById.get(params.inviteId);
+    if (!cached) {
+      throw new DomainError(404, 'INVITE_NOT_FOUND', 'Convite não encontrado.');
+    }
+    if (!cached.circleSessionId.startsWith('code:')) {
+      const res = await this.respondToBondInvite({
+        inviteId: cached.inviteId,
+        circleSessionId: cached.circleSessionId,
+        responderAccountId: params.responderAccountId,
+        accept: params.accept,
+      });
+      cached.status = res.status;
+      return res;
+    }
+
+    // Fluxo de convite por código efêmero de 6 caracteres (consentimento mútuo explícito)
+    const nowMs = this.clock.nowMs();
+    const rulesCfg = this.rulesRegistry.getConfig();
+    if (cached.inviteeAccountId !== params.responderAccountId) {
+      throw new DomainError(403, 'NOT_INVITEE', 'Apenas quem gerou o código pode aceitar o convite.');
+    }
+    if (cached.status !== 'PENDING') {
+      throw new DomainError(409, 'INVITE_NO_LONGER_VALID', 'Este convite já foi processado.');
+    }
+    const blocked = await this.storage.isBlockedEitherWay(
+      cached.inviterAccountId,
+      cached.inviteeAccountId,
+    );
+    if (blocked) {
+      cached.status = 'INVALIDATED';
+      throw new DomainError(409, 'INVITE_BLOCKED', 'Convite indisponível.');
+    }
+
+    if (!params.accept) {
+      cached.status = 'DECLINED';
+      return { status: 'DECLINED' };
+    }
+
+    const [accountAId, accountBId] =
+      cached.inviterAccountId < cached.inviteeAccountId
+        ? [cached.inviterAccountId, cached.inviteeAccountId]
+        : [cached.inviteeAccountId, cached.inviterAccountId];
+
+    const initialDays = rulesCfg.bonds.casualScheduleDays[0] ?? 7;
+    const initialVitality = rulesCfg.garden.initialVitality;
+
+    const bond: BondRecord = {
+      bondId: randomUUID(),
+      pairKey: cached.pairKey,
+      accountAId,
+      accountBId,
+      bondType: 'CASUAL',
+      romanceStage: null,
+      lifecycleStep: stepNameForIndex(0),
+      casualStepIndex: 0,
+      casual15dRenewals: 0,
+      renewalCount: 0,
+      status: 'ACTIVE',
+      mutedByAccountIds: [],
+      flirtIntentAccountIds: [],
+      createdAtMs: nowMs,
+      expiresAtMs: nowMs + initialDays * DAY_MS,
+      endedAtMs: null,
+      garden: {
+        cultivationPoints: 0,
+        vitalityScore: initialVitality,
+        vitalityAtLastInteraction: initialVitality,
+        plantStage: 'SEMENTE',
+        needsWatering: false,
+        lastInteractionAtMs: nowMs,
+        lastSenderAccountId: null,
+        dailyWateringsDayKey: dayKeyUtc(nowMs),
+        dailyWateringsCount: 0,
+      },
+    };
+
+    cached.status = 'ACCEPTED';
+    this.bondsById.set(bond.bondId, bond);
+    this.bondIdByPairKey.set(bond.pairKey, bond.bondId);
+    this.messagesByBondId.set(bond.bondId, []);
+
+    this.audit.append({
+      occurredAtMs: nowMs,
+      actorType: 'USER',
+      actorId: params.responderAccountId,
+      action: 'CASUAL_BOND_CREATED_FROM_CODE',
+      resourceType: 'bond',
+      resourceId: bond.bondId,
+    });
+
+    return { status: 'ACCEPTED', bond: this.cloneBond(bond) };
+  }
+
+  getCadenceStatusForSender(bondId: string, senderAccountId: string, nowMs: number): BondCadenceStatus {
+    const cfg = this.rulesRegistry.getConfig().cadence;
+    const msgs = this.messagesByBondId.get(bondId) ?? [];
+
+    let consecutiveUnanswered = 0;
+    for (let i = msgs.length - 1; i >= 0; i -= 1) {
+      if (msgs[i]!.senderAccountId === senderAccountId) {
+        consecutiveUnanswered += 1;
+      } else {
+        break;
+      }
+    }
+
+    let lastSentBySenderAtMs: number | null = null;
+    for (let i = msgs.length - 1; i >= 0; i -= 1) {
+      if (msgs[i]!.senderAccountId === senderAccountId) {
+        lastSentBySenderAtMs = msgs[i]!.sentAtMs;
+        break;
+      }
+    }
+
+    if (!cfg.enabled) {
+      return {
+        canSendNow: true,
+        cooldownRemainingSeconds: 0,
+        nextAllowedSendAtMs: null,
+        waitingForReply: false,
+        consecutiveUnansweredBySender: consecutiveUnanswered,
+      };
+    }
+
+    const waitingForReply =
+      cfg.maxUnansweredConsecutiveNotesPerBond > 0 &&
+      consecutiveUnanswered >= cfg.maxUnansweredConsecutiveNotesPerBond;
+
+    const nextAllowed =
+      lastSentBySenderAtMs !== null
+        ? lastSentBySenderAtMs + cfg.sameBondCooldownSeconds * 1000
+        : null;
+    const remainingMs = nextAllowed !== null ? Math.max(0, nextAllowed - nowMs) : 0;
+    const cooldownRemainingSeconds = Math.ceil(remainingMs / 1000);
+
+    return {
+      canSendNow: !waitingForReply && cooldownRemainingSeconds === 0,
+      cooldownRemainingSeconds,
+      nextAllowedSendAtMs: cooldownRemainingSeconds > 0 ? nextAllowed : null,
+      waitingForReply,
+      consecutiveUnansweredBySender: consecutiveUnanswered,
+    };
   }
 
   async respondToBondInvite(params: {
@@ -585,6 +859,8 @@ export class BondsService {
     this.bondIdByPairKey.set(bond.pairKey, bond.bondId);
     this.messagesByBondId.set(bond.bondId, []);
     await this.storage.invalidatePendingBondInvitesForSession(invite.circleSessionId);
+    const cachedInvite = this.inviteRecordsById.get(invite.inviteId);
+    if (cachedInvite) cachedInvite.status = 'ACCEPTED';
 
     this.audit.append({
       occurredAtMs: nowMs,
@@ -1096,6 +1372,24 @@ export class BondsService {
       };
     }
 
+    // 4. Envio cadenciado (ritmo de guardanapo, anti-mensageiro instantâneo — ADR-010)
+    const cadence = this.getCadenceStatusForSender(bond.bondId, params.senderAccountId, nowMs);
+    if (cadence.waitingForReply) {
+      throw new DomainError(
+        429,
+        'BOND_WAIT_FOR_REPLY',
+        'A Napkin Note cuida do ritmo das palavras: aguarde a resposta neste Laço antes de enviar mais recadinhos — que tal cuidar de outro Laço enquanto isso?',
+      );
+    }
+    if (cadence.cooldownRemainingSeconds > 0) {
+      const mins = Math.max(1, Math.ceil(cadence.cooldownRemainingSeconds / 60));
+      throw new DomainError(
+        429,
+        'BOND_CADENCE_COOLDOWN',
+        `Recadinho recente neste Laço! Aguarde cerca de ${mins} min para o próximo envio aqui — aproveite para escolher outro Laço.`,
+      );
+    }
+
     this.applyInactivityDecay(bond, nowMs);
     const pointsAwarded = this.waterPlant({
       bond,
@@ -1231,6 +1525,10 @@ export class BondsService {
       !this.isAccountInExclusiveRomance(bond.accountAId) &&
       !this.isAccountInExclusiveRomance(bond.accountBId);
 
+    const cadence = this.getCadenceStatusForSender(bond.bondId, viewerAccountId, nowMs);
+    const msgs = this.messagesByBondId.get(bond.bondId) ?? [];
+    const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1]! : null;
+
     return {
       bond: this.cloneBond(bond),
       isMutualFlirt,
@@ -1242,6 +1540,9 @@ export class BondsService {
       canEvolveToRomance,
       celebrationSuggestions:
         bond.bondType === 'ROMANCE' ? [...ROMANCE_CELEBRATION_SUGGESTIONS[locale]] : [],
+      cadence,
+      lastMessagePreview: lastMsg ? lastMsg.body.slice(0, 72) : null,
+      lastMessageAtMs: lastMsg ? lastMsg.sentAtMs : null,
     };
   }
 

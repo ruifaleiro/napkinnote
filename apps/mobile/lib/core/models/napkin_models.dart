@@ -107,6 +107,34 @@ class CircleNoteModel {
   final bool canInviteBond;
 }
 
+class BondCadenceModel {
+  const BondCadenceModel({
+    this.canSendNow = true,
+    this.cooldownRemainingSeconds = 0,
+    this.waitingForReply = false,
+  });
+
+  final bool canSendNow;
+  final int cooldownRemainingSeconds;
+  final bool waitingForReply;
+}
+
+class PendingBondInviteModel {
+  const PendingBondInviteModel({
+    required this.inviteId,
+    required this.peerNickname,
+    required this.peerAvatar,
+    required this.isReceived,
+    required this.sourceLabel,
+  });
+
+  final String inviteId;
+  final String peerNickname;
+  final AvatarChoice peerAvatar;
+  final bool isReceived;
+  final String sourceLabel;
+}
+
 class BondModel {
   const BondModel({
     required this.bondId,
@@ -120,6 +148,8 @@ class BondModel {
     required this.progressBar,
     required this.celebrationSuggestions,
     required this.muted,
+    this.cadence = const BondCadenceModel(),
+    this.lastMessagePreview,
   });
 
   final String bondId;
@@ -134,6 +164,8 @@ class BondModel {
   final ProgressBarModel? progressBar;
   final List<String> celebrationSuggestions;
   final bool muted;
+  final BondCadenceModel cadence;
+  final String? lastMessagePreview;
 }
 
 class BondMessageModel {

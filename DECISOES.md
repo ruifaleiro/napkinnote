@@ -93,6 +93,16 @@
 - **Ícone oficial (`ic_stat_napkin`):** imagem monocromática oficial da carinha da Nappi fornecida pelo proprietário (`assets/notifications/ic_notification_nappi_official.png`), gerada com transparência RGBA para todas as 5 densidades Android (`drawable-mdpi` 24px até `drawable-xxxhdpi` 96px) e `apps/mobile/assets/notifications/ic_stat_napkin.png`.
 - **Privacidade mantida:** Toda notificação push continua com texto genérico (sem prévia de recado, distância ou menção religiosa).
 
+### ADR-010: Separação de Recadinhos por Tipo de Laço, Painel de Novos Laços com Código Efêmero e Envio Cadenciado
+- **Status:** Aprovada pelo proprietário em 2026-12-22 após o primeiro envio físico bem-sucedido Android ↔ iPhone via Bluetooth.
+- **Regras vinculantes:**
+  1. **Separação por Laços:** a aba `Recados` concentra recadinhos efêmeros do Círculo (Bluetooth); a aba `Laços` separa os vínculos e seus cadernos de recadinhos por filtros (**Todos**, **Romance**, **Amizade**, **Casuais**) + painel **Novos Laços**.
+  2. **Painel de Novos Laços (sem busca pública invasiva):** reúne (a) convites recebidos para aceitar/recusar, (b) pares recíprocos do Círculo prontos para virar Laço e (c) **Código de Convite Temporário de 6 caracteres** (validade de 10 minutos, uso único, sem expor telefone, e-mail ou diretório público; o resgate cria convite pendente para aceite mútuo).
+  3. **Envio Cadenciado ("Ritmo de Guardanapo"):** a Napkin Note evita parecer um mensageiro instantâneo:
+     - Parâmetros configuráveis via `config/business-rules.json` (`cadence.sameBondCooldownSeconds`, `cadence.maxUnansweredConsecutiveNotesPerBond`, `cadence.redirectToBondsAfterSend`), ajustáveis a qualquer momento sem alterar o núcleo.
+     - No caderno do Laço não há barra fixa de chat contínuo: o envio usa um compositor dedicado de guardanapo e, após a entrega, redireciona automaticamente para a tela de **Laços** para a pessoa escolher com calma para qual Laço deseja escrever o próximo recadinho.
+- **Ícone oficial do aplicativo:** logo oficial "N" em papel dobrado sobre fundo `#FFFAF4` gerada nas 5 densidades Android (`mipmap-*`) e nos 15 tamanhos iOS (`AppIcon.appiconset`).
+
 ---
 
 ## 3. Decisões Pendentes de Confirmação do Proprietário (Gates antes de Produção)

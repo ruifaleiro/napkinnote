@@ -445,21 +445,83 @@ export function createNapkinNoteApi(options?: {
 
       if (method === 'GET' && path === '/v1/bonds') {
         const locale: Locale = url.searchParams.get('locale') === 'en-US' ? 'en-US' : 'pt-BR';
-        const bonds = bondsService.listActiveBondsForUser(accountId, locale);
+        const rawViews = bondsService.listActiveBondsForUser(accountId, locale);
+        const enrichedBonds = await Promise.all(
+          rawViews.map(async (view) => {
+            const peerAccountId =
+              view.bond.accountAId === accountId ? view.bond.accountBId : view.bond.accountAId;
+            const peerAccount = await storage.getAccount(peerAccountId);
+            return {
+              ...view,
+              peerAccountId,
+              peerNickname: peerAccount?.nickname ?? 'Participante',
+              peerAvatarId: peerAccount?.avatarId ?? 'nappi',
+            };
+          }),
+        );
         sendJson(res, 200, {
-          bonds,
+          bonds: enrichedBonds,
           careProgress: bondsService.getAccountCareProgress(accountId),
+          cadenceConfig: rulesRegistry.getConfig().cadence,
         });
+        return;
+      }
+
+      if (method === 'GET' && path === '/v1/bonds/invites') {
+        const pending = bondsService.listPendingInvitesForUser(accountId);
+        const enrichInvite = async (inv: (typeof pending.received)[number]) => {
+          const peerAccountId =
+            inv.inviterAccountId === accountId ? inv.inviteeAccountId : inv.inviterAccountId;
+          const peer = await storage.getAccount(peerAccountId);
+          return {
+            ...inv,
+            peerAccountId,
+            peerNickname: peer?.nickname ?? 'Participante',
+            peerAvatarId: peer?.avatarId ?? 'nappi',
+            source: inv.circleSessionId.startsWith('code:') ? 'INVITE_CODE' : 'CIRCLE',
+          };
+        };
+        sendJson(res, 200, {
+          received: await Promise.all(pending.received.map(enrichInvite)),
+          sent: await Promise.all(pending.sent.map(enrichInvite)),
+        });
+        return;
+      }
+
+      if (method === 'POST' && path === '/v1/bonds/invite-codes') {
+        const record = bondsService.createEphemeralInviteCode(accountId);
+        logDevHttpOutcome(isProduction, method, path, 201, { inviteCodeGenerated: true });
+        sendJson(res, 201, record);
+        return;
+      }
+
+      if (method === 'POST' && path === '/v1/bonds/invite-codes/redeem') {
+        const body = await readJsonBody(req);
+        const invite = await bondsService.redeemInviteCode({
+          redeemerAccountId: accountId,
+          code: String(body.code ?? ''),
+        });
+        logDevHttpOutcome(isProduction, method, path, 201, { inviteCodeRedeemed: true });
+        sendJson(res, 201, invite);
         return;
       }
 
       if (method === 'POST' && path === '/v1/bonds/invites') {
         const body = await readJsonBody(req);
+        let inviteeAccountId = String(body.inviteeAccountId ?? '').trim();
+        const inviteeSessionId = String(body.inviteeSessionId ?? '').trim();
+        if (!inviteeAccountId && inviteeSessionId) {
+          const peerSession = await storage.getSession(inviteeSessionId);
+          if (peerSession) {
+            inviteeAccountId = peerSession.accountId;
+          }
+        }
         const invite = await bondsService.createBondInvite({
           inviterAccountId: accountId,
-          inviteeAccountId: String(body.inviteeAccountId ?? ''),
+          inviteeAccountId,
           circleSessionId: String(body.circleSessionId ?? ''),
         });
+        logDevHttpOutcome(isProduction, method, path, 201, { bondInviteCreated: true });
         sendJson(res, 201, invite);
         return;
       }
@@ -467,12 +529,12 @@ export function createNapkinNoteApi(options?: {
       const bondInviteRespondMatch = /^\/v1\/bonds\/invites\/([^/]+)\/respond$/.exec(path);
       if (method === 'POST' && bondInviteRespondMatch) {
         const body = await readJsonBody(req);
-        const result = await bondsService.respondToBondInvite({
+        const result = await bondsService.respondToInviteById({
           inviteId: bondInviteRespondMatch[1]!,
-          circleSessionId: String(body.circleSessionId ?? ''),
           responderAccountId: accountId,
           accept: body.accept === true,
         });
+        logDevHttpOutcome(isProduction, method, path, 200, { bondInviteStatus: result.status });
         sendJson(res, 200, result);
         return;
       }

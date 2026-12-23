@@ -117,11 +117,15 @@ class NotesTab extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           if (note.isReply && note.canInviteBond) ...[
-            ElevatedButton(
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, NapkinTheme.minTouchTarget),
+              ),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => BondInvitePromptScreen(
                     controller: controller,
+                    peerSessionId: note.peerSessionId,
                     peerNickname: note.peerNickname,
                   ),
                 ),
@@ -182,10 +186,12 @@ class BondInvitePromptScreen extends StatelessWidget {
   const BondInvitePromptScreen({
     super.key,
     required this.controller,
+    required this.peerSessionId,
     required this.peerNickname,
   });
 
   final NapkinAppController controller;
+  final String peerSessionId;
   final String peerNickname;
 
   @override
@@ -218,15 +224,12 @@ class BondInvitePromptScreen extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             ElevatedButton(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Convite preparado para $peerNickname. A confirmação depende do aceite recíproco no servidor.',
-                    ),
-                  ),
-                );
-                Navigator.of(context).pop();
+              onPressed: () async {
+                final res = await controller.inviteCirclePeerToBond(peerSessionId);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.message)));
+                controller.switchToTab(2);
+                Navigator.of(context).popUntil((route) => route.isFirst);
               },
               child: const Text('Enviar convite de laço'),
             ),

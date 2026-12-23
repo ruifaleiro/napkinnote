@@ -19,7 +19,6 @@ class NapkinNoteApp extends StatefulWidget {
 
 class _NapkinNoteAppState extends State<NapkinNoteApp> with WidgetsBindingObserver {
   late final NapkinAppController _controller = widget._controller ?? NapkinAppController();
-  int _tabIndex = 0;
 
   @override
   void initState() {
@@ -75,10 +74,10 @@ class _NapkinNoteAppState extends State<NapkinNoteApp> with WidgetsBindingObserv
     ];
 
     return Scaffold(
-      body: SafeArea(child: IndexedStack(index: _tabIndex, children: pages)),
+      body: SafeArea(child: IndexedStack(index: _controller.selectedTabIndex, children: pages)),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+        selectedIndex: _controller.selectedTabIndex,
+        onDestinationSelected: (idx) => _controller.switchToTab(idx),
         destinations: [
           const NavigationDestination(icon: Icon(Icons.radar_outlined), label: 'Círculo'),
           NavigationDestination(
@@ -89,7 +88,14 @@ class _NapkinNoteAppState extends State<NapkinNoteApp> with WidgetsBindingObserv
             ),
             label: 'Recados',
           ),
-          const NavigationDestination(icon: Icon(Icons.local_florist_outlined), label: 'Laços'),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: _controller.receivedBondInvites.isNotEmpty,
+              label: Text('${_controller.receivedBondInvites.length}'),
+              child: const Icon(Icons.local_florist_outlined),
+            ),
+            label: 'Laços',
+          ),
           const NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Perfil'),
         ],
       ),

@@ -55,6 +55,13 @@ export interface BusinessRulesConfig {
       FRUTO: number;
     };
   };
+  cadence: {
+    enabled: boolean;
+    sameBondCooldownSeconds: number;
+    maxUnansweredConsecutiveNotesPerBond: number;
+    redirectToBondsAfterSend: boolean;
+    inviteCodeTtlSeconds: number;
+  };
 }
 
 export interface RuleEvaluationOutcome {
@@ -123,6 +130,7 @@ export class BusinessRulesRegistry {
       bonds?: Partial<BusinessRulesConfig['bonds']>;
       noteCategories?: Partial<BusinessRulesConfig['noteCategories']>;
       garden?: Partial<BusinessRulesConfig['garden']>;
+      cadence?: Partial<BusinessRulesConfig['cadence']>;
     },
     actorId = 'system',
   ): BusinessRulesConfig {
@@ -141,6 +149,7 @@ export class BusinessRulesRegistry {
           ...(patch.garden?.stageThresholds ?? {}),
         },
       },
+      cadence: { ...this.config.cadence, ...(patch.cadence ?? {}) },
     };
 
     if (next.bonds.maxFlirtCandidates < 1 || next.bonds.maxFlirtCandidates > 10) {

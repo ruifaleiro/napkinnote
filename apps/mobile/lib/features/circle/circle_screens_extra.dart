@@ -129,6 +129,7 @@ class DeliveryStatusScreen extends StatelessWidget {
     required this.deliveredToDevice,
     required this.isReply,
     required this.preferReadableNoteFont,
+    this.controller,
     this.unconfirmedReason,
   });
 
@@ -136,6 +137,7 @@ class DeliveryStatusScreen extends StatelessWidget {
   final bool deliveredToDevice;
   final bool isReply;
   final bool preferReadableNoteFont;
+  final NapkinAppController? controller;
   final String? unconfirmedReason;
 
   @override
@@ -172,8 +174,19 @@ class DeliveryStatusScreen extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(deliveredToDevice ? 'Voltar ao Círculo' : 'Revisar e tentar novamente'),
+              onPressed: () {
+                if (deliveredToDevice && controller != null) {
+                  controller!.switchToTab(
+                    2,
+                    bondsBanner:
+                        'Recadinho entregue para $peerNickname via Bluetooth! Escolha agora para qual Laço deseja escrever o próximo.',
+                  );
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                } else {
+                  Navigator.of(context).pop();
+                }
+              },
+              child: Text(deliveredToDevice ? 'Ir para meus Laços' : 'Revisar e tentar novamente'),
             ),
           ],
         ),

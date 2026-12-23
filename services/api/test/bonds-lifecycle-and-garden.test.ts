@@ -353,7 +353,8 @@ test('ADR-007: Laço de Amizade (múltiplos, 30d, sem conteúdo romântico) e Ga
   assert.equal(s2.status, 'SENT_TO_SERVER');
   assert.equal(s2.garden.plantStage, 'BROTO');
 
-  // Teto anti-spam diário (3 regas pontuáveis/dia por laço): 4ª mensagem no mesmo dia dá 0 pontos extras
+  // Teto anti-spam diário (3 regas pontuáveis/dia por laço): 4ª mensagem no mesmo dia (respeitando cadência) dá 0 pontos extras
+  clock.advanceMs(4 * 60 * 1000);
   await api.bondsService.sendBondMessage({
     bondId: ls.bond.bondId,
     senderAccountId: lia,
@@ -361,6 +362,7 @@ test('ADR-007: Laço de Amizade (múltiplos, 30d, sem conteúdo romântico) e Ga
     body: 'Como foi seu dia hoje?',
     locale: 'pt-BR',
   });
+  clock.advanceMs(4 * 60 * 1000);
   const spamCheck = await api.bondsService.sendBondMessage({
     bondId: ls.bond.bondId,
     senderAccountId: sol,

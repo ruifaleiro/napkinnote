@@ -7,7 +7,8 @@ import '../../core/widgets/napkin_paper_card.dart';
 import '../circle/circle_screens_extra.dart';
 import '../safety/safety_screens.dart';
 
-/// Telas 26 e 27: Conversa no Laço pela internet (sem histórico temporário BLE e sem recibo de leitura).
+/// Telas 26 e 27 (ADR-010): Caderno de Guardanapos do Laço (envio cadenciado, NÃO é chat instantâneo).
+/// Após enviar um recadinho, retorna à aba Laços para escolher quem receberá o próximo guardanapo.
 class BondChatScreen extends StatefulWidget {
   const BondChatScreen({super.key, required this.controller, required this.bond});
 
@@ -19,78 +20,10 @@ class BondChatScreen extends StatefulWidget {
 }
 
 class _BondChatScreenState extends State<BondChatScreen> {
-  final TextEditingController _textCtrl = TextEditingController();
-  late NoteCategory _category =
-      widget.bond.bondType == BondType.romance ? NoteCategory.romance : NoteCategory.friendship;
-  bool _sending = false;
-  String? _inlineStatus;
-
-  Set<NoteCategory> get _allowedCategories {
-    return switch (widget.bond.bondType) {
-      BondType.friendship => {NoteCategory.friendship, NoteCategory.family},
-      BondType.romance => {
-          NoteCategory.romance,
-          NoteCategory.flirt,
-          NoteCategory.friendship,
-          NoteCategory.family,
-        },
-      BondType.casual => widget.bond.isMutualFlirt
-          ? {NoteCategory.friendship, NoteCategory.family, NoteCategory.flirt}
-          : {NoteCategory.friendship, NoteCategory.family},
-    };
-  }
-
   @override
-  void dispose() {
-    _textCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    final text = _textCtrl.text.trim();
-    if (text.isEmpty || text.characters.length > 180) return;
-
-    setState(() {
-      _sending = true;
-      _inlineStatus = 'Revisando segurança e compatibilidade do tipo de recadinho...';
-    });
-
-    final result = await widget.controller.sendBondMessage(
-      bondId: widget.bond.bondId,
-      category: _category,
-      body: text,
-    );
-
-    if (!mounted) return;
-    setState(() => _sending = false);
-
-    if (result.status == 'SENT_TO_SERVER') {
-      _textCtrl.clear();
-      setState(() {
-        _inlineStatus = result.pointsAwarded > 0
-            ? 'Recebido pelo serviço (sem aviso de leitura) • +${result.pointsAwarded} pts na plantinha!'
-            : 'Recebido pelo serviço (sem aviso de leitura).';
-      });
-      return;
-    }
-
-    if (result.status == 'HELD' && result.moderationFeedback != null) {
-      setState(() => _inlineStatus = null);
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => ModerationHeldScreen(
-            controller: widget.controller,
-            circleSessionId: 'bond-${widget.bond.bondId}',
-            feedback: result.moderationFeedback!,
-          ),
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      _inlineStatus = result.errorMessage ?? 'Não foi possível enviar o recadinho.';
-    });
+  void initState() {
+    super.initState();
+    widget.controller.loadBondMessages(widget.bond.bondId);
   }
 
   @override
@@ -110,12 +43,20 @@ class _BondChatScreenState extends State<BondChatScreen> {
         }
 
         final messages = widget.controller.bondMessages[currentBond.bondId] ?? const <BondMessageModel>[];
-        final graphemeCount = _textCtrl.text.characters.length;
+        final cadence = currentBond.cadence;
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(currentBond.peerNickname),
+            title: Text('Laço com ${currentBond.peerNickname}'),
             actions: [
+              IconButton(
+                tooltip: 'Atualizar recadinhos',
+                icon: const Icon(Icons.refresh_rounded),
+                onPressed: () {
+                  widget.controller.loadBondMessages(currentBond.bondId);
+                  widget.controller.refreshBondsAndInvites();
+                },
+              ),
               IconButton(
                 tooltip: currentBond.muted ? 'Reativar som deste laço' : 'Silenciar este laço',
                 icon: Icon(
@@ -180,7 +121,7 @@ class _BondChatScreenState extends State<BondChatScreen> {
                         itemBuilder: (context, index) {
                           final msg = messages[index];
                           return Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.only(bottom: 14),
                             child: Column(
                               crossAxisAlignment:
                                   msg.fromSelf ? CrossAxisAlignment.end : CrossAxisAlignment.start,
@@ -190,7 +131,7 @@ class _BondChatScreenState extends State<BondChatScreen> {
                                   preferReadableFont: widget.controller.preferReadableNoteFont,
                                   footerLabel: msg.fromSelf
                                       ? '${msg.sentLabel} • sem aviso de leitura'
-                                      : 'Recebido • ${msg.sentLabel}',
+                                      : '${currentBond.peerNickname} • ${msg.sentLabel}',
                                 ),
                                 if (!msg.fromSelf)
                                   Align(
@@ -217,61 +158,204 @@ class _BondChatScreenState extends State<BondChatScreen> {
                         },
                       ),
               ),
+              // Rodapé cadenciado (ritmo de guardanapo, sem barra de chat instantâneo)
               Container(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                 decoration: const BoxDecoration(
                   color: NapkinTheme.cardSurface,
                   border: Border(top: BorderSide(color: Color(0xFFE5D8CE))),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    NoteCategorySelector(
-                      selected: _allowedCategories.contains(_category)
-                          ? _category
-                          : _allowedCategories.first,
-                      allowedCategories: _allowedCategories,
-                      onChanged: (cat) => setState(() => _category = cat),
-                    ),
-                    const SizedBox(height: 8),
-                    if (_inlineStatus != null) ...[
-                      Text(
-                        _inlineStatus!,
-                        style: const TextStyle(fontSize: 12, color: NapkinTheme.actionPurple, fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 6),
-                    ],
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _textCtrl,
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText: 'Escreva um recadinho gentil...',
-                              helperText: '$graphemeCount / 180',
-                              isDense: true,
-                              border: const OutlineInputBorder(),
+                child: cadence.canSendNow
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ElevatedButton.icon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ComposeBondNoteScreen(
+                                  controller: widget.controller,
+                                  bond: currentBond,
+                                ),
+                              ),
+                            ),
+                            icon: const Icon(Icons.edit_note_rounded),
+                            label: Text('Escrever um recadinho para ${currentBond.peerNickname}'),
+                          ),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            cadence.waitingForReply
+                                ? 'Ritmo de guardanapo: aguarde a resposta de ${currentBond.peerNickname} antes de enviar mais recadinhos aqui.'
+                                : 'Recadinho recente neste Laço! Aguarde ~${(cadence.cooldownRemainingSeconds / 60).ceil().clamp(1, 999)} min para o próximo envio aqui.',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: NapkinTheme.actionPurple,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            minimumSize: const Size(84, NapkinTheme.minTouchTarget),
+                          const SizedBox(height: 10),
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(double.infinity, NapkinTheme.minTouchTarget),
+                            ),
+                            onPressed: () {
+                              widget.controller.switchToTab(2);
+                              Navigator.of(context).popUntil((route) => route.isFirst);
+                            },
+                            child: const Text('Escolher outro Laço'),
                           ),
-                          onPressed: (!_sending && graphemeCount > 0 && graphemeCount <= 180) ? _send : null,
-                          child: const Text('Enviar'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                        ],
+                      ),
               ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// Compositor dedicado de recadinho em papel dobrado para um Laço.
+/// Ao concluir o envio (`SENT_TO_SERVER`), redireciona automaticamente para a tela de Laços (ADR-010).
+class ComposeBondNoteScreen extends StatefulWidget {
+  const ComposeBondNoteScreen({super.key, required this.controller, required this.bond});
+
+  final NapkinAppController controller;
+  final BondModel bond;
+
+  @override
+  State<ComposeBondNoteScreen> createState() => _ComposeBondNoteScreenState();
+}
+
+class _ComposeBondNoteScreenState extends State<ComposeBondNoteScreen> {
+  final TextEditingController _textCtrl = TextEditingController();
+  late NoteCategory _category =
+      widget.bond.bondType == BondType.romance ? NoteCategory.romance : NoteCategory.friendship;
+  bool _sending = false;
+  String? _statusMessage;
+
+  Set<NoteCategory> get _allowedCategories {
+    return switch (widget.bond.bondType) {
+      BondType.friendship => {NoteCategory.friendship, NoteCategory.family},
+      BondType.romance => {
+          NoteCategory.romance,
+          NoteCategory.flirt,
+          NoteCategory.friendship,
+          NoteCategory.family,
+        },
+      BondType.casual => widget.bond.isMutualFlirt
+          ? {NoteCategory.friendship, NoteCategory.family, NoteCategory.flirt}
+          : {NoteCategory.friendship, NoteCategory.family},
+    };
+  }
+
+  @override
+  void dispose() {
+    _textCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final text = _textCtrl.text.trim();
+    if (text.isEmpty || text.characters.length > 180) return;
+
+    setState(() {
+      _sending = true;
+      _statusMessage = 'Revisando gentileza e compatibilidade do recadinho...';
+    });
+
+    final result = await widget.controller.sendBondMessage(
+      bondId: widget.bond.bondId,
+      category: _allowedCategories.contains(_category) ? _category : _allowedCategories.first,
+      body: text,
+    );
+
+    if (!mounted) return;
+    setState(() => _sending = false);
+
+    if (result.status == 'SENT_TO_SERVER') {
+      final pts = result.pointsAwarded > 0 ? ' (+${result.pointsAwarded} pts na plantinha!)' : '';
+      widget.controller.switchToTab(
+        2,
+        bondsBanner:
+            'Recadinho entregue para ${widget.bond.peerNickname}$pts! Escolha agora para qual Laço deseja escrever o próximo.',
+      );
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      return;
+    }
+
+    if (result.status == 'HELD' && result.moderationFeedback != null) {
+      setState(() => _statusMessage = null);
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ModerationHeldScreen(
+            controller: widget.controller,
+            circleSessionId: 'bond-${widget.bond.bondId}',
+            feedback: result.moderationFeedback!,
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _statusMessage = result.errorMessage ?? 'Não foi possível enviar o recadinho agora.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final graphemeCount = _textCtrl.text.characters.length;
+    return Scaffold(
+      appBar: AppBar(title: Text('Guardanapo para ${widget.bond.peerNickname}')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Escreva com calma e intenção. Após o envio, você voltará à tela de Laços para escolher o próximo destino.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 16),
+            const Text('Tipo de recadinho (checado pela moderação):',
+                style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            NoteCategorySelector(
+              selected:
+                  _allowedCategories.contains(_category) ? _category : _allowedCategories.first,
+              allowedCategories: _allowedCategories,
+              onChanged: (cat) => setState(() => _category = cat),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _textCtrl,
+              maxLines: 5,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Escreva uma palavra gentil para cultivar este laço...',
+                helperText: '$graphemeCount / 180 caracteres',
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            if (_statusMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _statusMessage!,
+                style: const TextStyle(color: NapkinTheme.actionPurple, fontWeight: FontWeight.w700),
+              ),
+            ],
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: (!_sending && graphemeCount > 0 && graphemeCount <= 180) ? _send : null,
+              child: const Text('Entregar recadinho'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
