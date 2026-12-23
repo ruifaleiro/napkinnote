@@ -4,6 +4,7 @@ import '../../core/models/napkin_models.dart';
 import '../../core/state/app_controller.dart';
 import '../../core/theme/napkin_theme.dart';
 import '../../core/widgets/bond_garden_widgets.dart';
+import '../../core/widgets/napkin_courier_animations.dart';
 import '../../core/widgets/napkin_paper_card.dart';
 import '../safety/safety_screens.dart';
 import 'circle_screens_extra.dart';
@@ -382,6 +383,13 @@ class _ComposeCircleNoteScreenState extends State<ComposeCircleNoteScreen> {
                             ? NoteDeliveryStatus.deliveredToDevice
                             : NoteDeliveryStatus.unconfirmed;
                       });
+                      if (delivered) {
+                        await showNapkinCourierSendAnimation(
+                          context,
+                          recipientNickname: widget.peer.nickname,
+                        );
+                        if (!context.mounted) return;
+                      }
                       await Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => DeliveryStatusScreen(

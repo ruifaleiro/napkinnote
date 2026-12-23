@@ -103,6 +103,19 @@
      - No caderno do Laço não há barra fixa de chat contínuo: o envio usa um compositor dedicado de guardanapo e, após a entrega, redireciona automaticamente para a tela de **Laços** para a pessoa escolher com calma para qual Laço deseja escrever o próximo recadinho.
 - **Ícone oficial do aplicativo:** logo oficial "N" em papel dobrado sobre fundo `#FFFAF4` gerada nas 5 densidades Android (`mipmap-*`) e nos 15 tamanhos iOS (`AppIcon.appiconset`).
 
+### ADR-011: A Gavetinha de Recadinhos (Memória Local Cifrada com Busca)
+- **Status:** Aprovada pelo proprietário em 2026-12-22.
+- **Regras:**
+  - Permite guardar recadinhos especiais dos **Laços aceitos** com 1 toque ("Guardar na gavetinha"), armazenados localmente com proteção cifrada no aparelho (`FlutterSecureStorage`), com busca instantânea por palavra ou apelido e filtros por tipo (`Todos`, `Romance`, `Amizade`, `Familiar`, `Casuais`).
+  - Preserva integralmente a efemeridade do Círculo (§3.6) e remove automaticamente recados da gavetinha caso a conta associada seja bloqueada (§4).
+
+### ADR-012: Animações Divertidas e Pitorescas da Nappi e do Notty na Entrega
+- **Status:** Aprovada pelo proprietário em 2026-12-22.
+- **Regras:**
+  - Ao enviar um recadinho (Círculo ou Laço), Nappi ou Notty recebe o guardanapo e sai da tela em 4 variações divertidas (`hopDash` saltitando, `slideGlide` deslizando, `joySpin` pirueta alegre, `floatUp` flutuando).
+  - Na tela de quem recebe, Nappi ou Notty entrega o recadinho em 4 chegadas pitorescas (`parachuteDrop` aterrissagem quicando, `peekABoo` espiadinha lateral, `skidStop` derrapada divertida, `popUp` salto surpresa).
+  - Respeita rigorosamente `MediaQuery.disableAnimationsOf(context)` (WCAG 2.2 AA) e **nunca** aparece em telas de Proteção, Bloqueio ou Denúncia.
+
 ---
 
 ## 3. Decisões Pendentes de Confirmação do Proprietário (Gates antes de Produção)

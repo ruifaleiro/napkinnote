@@ -7,6 +7,7 @@ import '../../core/widgets/bond_garden_widgets.dart';
 import '../../core/widgets/napkin_paper_card.dart';
 import '../safety/safety_screens.dart';
 import 'bond_chat_screen.dart';
+import 'keepsake_drawer_screen.dart';
 
 enum _BondsFilter { all, romance, friendship, casual, newBonds }
 
@@ -82,6 +83,19 @@ class _BondsTabState extends State<BondsTab> {
                 children: [
                   Expanded(
                     child: Text('Para depois de hoje', style: Theme.of(context).textTheme.headlineMedium),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => KeepsakeDrawerScreen(controller: widget.controller),
+                      ),
+                    ),
+                    icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                    label: Text(
+                      widget.controller.drawerNotes.isEmpty
+                          ? 'Gavetinha'
+                          : 'Gavetinha (${widget.controller.drawerNotes.length})',
+                    ),
                   ),
                   IconButton(
                     tooltip: 'Atualizar laços e convites',

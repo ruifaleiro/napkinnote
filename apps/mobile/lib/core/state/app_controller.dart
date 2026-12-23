@@ -85,6 +85,12 @@ class NapkinAppController extends ChangeNotifier {
   String? myGeneratedInviteCode;
   bool bondsRefreshing = false;
 
+  // A Gavetinha de Recadinhos (ADR-011 — persistida localmente cifrada no aparelho)
+  final List<SavedDrawerNoteModel> drawerNotes = <SavedDrawerNoteModel>[];
+
+  // Animação pitoresca de chegada de recadinho (ADR-012)
+  String? pendingArrivalSenderNickname;
+
   Timer? _circlePollTimer;
   StreamSubscription<List<String>>? _scanSub;
   StreamSubscription<Uint8List>? _incomingSub;
@@ -129,6 +135,20 @@ class NapkinAppController extends ChangeNotifier {
         _deviceAccountId = savedAccountId.trim();
       } else {
         await _secureStorage.write(key: 'pref_dev_account_id', value: _deviceAccountId);
+      }
+      final savedDrawerJson = await _secureStorage.read(key: 'napkin_keepsake_drawer_v1');
+      if (savedDrawerJson != null && savedDrawerJson.isNotEmpty) {
+        final decoded = jsonDecode(savedDrawerJson);
+        if (decoded is List) {
+          drawerNotes
+            ..clear()
+            ..addAll(
+              decoded
+                  .whereType<Map<String, dynamic>>()
+                  .map(SavedDrawerNoteModel.fromJson)
+                  .whereType<SavedDrawerNoteModel>(),
+            );
+        }
       }
       notifyListeners();
     } catch (_) {
@@ -184,6 +204,61 @@ class NapkinAppController extends ChangeNotifier {
   void setNotificationSoundFifi(bool value) {
     notificationSoundFifiEnabled = value;
     _persistPref('pref_fifi_sound', value);
+    notifyListeners();
+  }
+
+  bool isNoteInDrawer(String messageId) {
+    return drawerNotes.any((n) => n.messageId == messageId);
+  }
+
+  Future<void> _persistDrawerNotes() async {
+    try {
+      final encoded = jsonEncode(drawerNotes.map((n) => n.toJson()).toList(growable: false));
+      await _secureStorage.write(key: 'napkin_keepsake_drawer_v1', value: encoded);
+    } catch (_) {}
+  }
+
+  Future<void> toggleSaveBondNoteInDrawer({
+    required BondModel bond,
+    required BondMessageModel message,
+  }) async {
+    if (isNoteInDrawer(message.messageId)) {
+      drawerNotes.removeWhere((n) => n.messageId == message.messageId);
+    } else {
+      final now = DateTime.now();
+      final day = now.day.toString().padLeft(2, '0');
+      final mon = now.month.toString().padLeft(2, '0');
+      drawerNotes.insert(
+        0,
+        SavedDrawerNoteModel(
+          messageId: message.messageId,
+          bondId: bond.bondId,
+          peerNickname: message.fromSelf ? 'Para ${bond.peerNickname}' : bond.peerNickname,
+          peerAvatar: message.fromSelf ? selectedAvatar : bond.peerAvatar,
+          bondType: bond.bondType,
+          category: message.category,
+          body: message.body,
+          savedAtLabel: 'Guardado em $day/$mon',
+        ),
+      );
+    }
+    notifyListeners();
+    await _persistDrawerNotes();
+  }
+
+  Future<void> removeNoteFromDrawer(String messageId) async {
+    drawerNotes.removeWhere((n) => n.messageId == messageId);
+    notifyListeners();
+    await _persistDrawerNotes();
+  }
+
+  void triggerArrivalAnimationPreview(String senderNickname) {
+    pendingArrivalSenderNickname = senderNickname;
+    notifyListeners();
+  }
+
+  void dismissArrivalAnimation() {
+    pendingArrivalSenderNickname = null;
     notifyListeners();
   }
 
@@ -586,6 +661,7 @@ class NapkinAppController extends ChangeNotifier {
       if (notificationSoundFifiEnabled) {
         bleChannel.playFifiSound();
       }
+      pendingArrivalSenderNickname = senderNickname;
       notifyListeners();
 
       final recipientSessionId = activeCircleSessionId;
@@ -638,6 +714,8 @@ class NapkinAppController extends ChangeNotifier {
     nearbyPeers.removeWhere((p) => p.sessionId == peerRef || p.nickname == peerRef);
     circleNotes.removeWhere((n) => n.peerSessionId == peerRef || n.peerNickname == peerRef);
     bonds.removeWhere((b) => b.bondId == peerRef || b.peerNickname == peerRef);
+    drawerNotes.removeWhere((d) => d.bondId == peerRef || d.peerNickname == peerRef);
+    _persistDrawerNotes();
     notifyListeners();
   }
 

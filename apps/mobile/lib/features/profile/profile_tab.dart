@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/state/app_controller.dart';
 import '../../core/theme/napkin_theme.dart';
+import '../../core/widgets/napkin_courier_animations.dart';
 import '../../core/widgets/napkin_paper_card.dart';
 import 'profile_subscreens.dart';
 
@@ -45,15 +46,28 @@ class ProfileTab extends StatelessWidget {
                 value: controller.notificationSoundFifiEnabled,
                 onChanged: controller.setNotificationSoundFifi,
               ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 12, bottom: 8),
-                  child: TextButton.icon(
-                    onPressed: controller.previewFifiSound,
-                    icon: const Icon(Icons.volume_up_rounded, size: 18),
-                    label: const Text('Ouvir som “Fi-fí Alegre”'),
-                  ),
+              Padding(
+                padding: const EdgeInsets.only(left: 12, bottom: 8),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton.icon(
+                      onPressed: controller.previewFifiSound,
+                      icon: const Icon(Icons.volume_up_rounded, size: 18),
+                      label: const Text('Ouvir som “Fi-fí Alegre”'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        await showNapkinCourierSendAnimation(
+                          context,
+                          recipientNickname: 'um amigo',
+                        );
+                        controller.triggerArrivalAnimationPreview('Nappi & Notty');
+                      },
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                      label: const Text('Ver animação de entrega'),
+                    ),
+                  ],
                 ),
               ),
 

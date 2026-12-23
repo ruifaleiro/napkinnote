@@ -3,6 +3,7 @@ import '../../core/models/napkin_models.dart';
 import '../../core/state/app_controller.dart';
 import '../../core/theme/napkin_theme.dart';
 import '../../core/widgets/bond_garden_widgets.dart';
+import '../../core/widgets/napkin_courier_animations.dart';
 import '../../core/widgets/napkin_paper_card.dart';
 import '../circle/circle_screens_extra.dart';
 import '../safety/safety_screens.dart';
@@ -133,25 +134,44 @@ class _BondChatScreenState extends State<BondChatScreen> {
                                       ? '${msg.sentLabel} • sem aviso de leitura'
                                       : '${currentBond.peerNickname} • ${msg.sentLabel}',
                                 ),
-                                if (!msg.fromSelf)
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: TextButton.icon(
-                                      onPressed: msg.positiveReactionCode != null
-                                          ? null
-                                          : () => widget.controller.recordLocalPositiveReaction(
-                                                currentBond.bondId,
-                                                msg.messageId,
-                                                'GRATEFUL',
-                                              ),
-                                      icon: const Icon(Icons.water_drop_outlined, size: 18),
+                                Wrap(
+                                  spacing: 4,
+                                  children: [
+                                    if (!msg.fromSelf)
+                                      TextButton.icon(
+                                        onPressed: msg.positiveReactionCode != null
+                                            ? null
+                                            : () => widget.controller.recordLocalPositiveReaction(
+                                                  currentBond.bondId,
+                                                  msg.messageId,
+                                                  'GRATEFUL',
+                                                ),
+                                        icon: const Icon(Icons.water_drop_outlined, size: 18),
+                                        label: Text(
+                                          msg.positiveReactionCode != null
+                                              ? 'Plantinha regada com gratidão!'
+                                              : 'Regar plantinha (reação gentil privada)',
+                                        ),
+                                      ),
+                                    TextButton.icon(
+                                      onPressed: () => widget.controller.toggleSaveBondNoteInDrawer(
+                                        bond: currentBond,
+                                        message: msg,
+                                      ),
+                                      icon: Icon(
+                                        widget.controller.isNoteInDrawer(msg.messageId)
+                                            ? Icons.bookmark_added_rounded
+                                            : Icons.bookmark_add_outlined,
+                                        size: 18,
+                                      ),
                                       label: Text(
-                                        msg.positiveReactionCode != null
-                                            ? 'Plantinha regada com gratidão!'
-                                            : 'Regar plantinha (reação gentil privada)',
+                                        widget.controller.isNoteInDrawer(msg.messageId)
+                                            ? 'Na gavetinha'
+                                            : 'Guardar na gavetinha',
                                       ),
                                     ),
-                                  ),
+                                  ],
+                                ),
                               ],
                             ),
                           );
@@ -277,6 +297,11 @@ class _ComposeBondNoteScreenState extends State<ComposeBondNoteScreen> {
     setState(() => _sending = false);
 
     if (result.status == 'SENT_TO_SERVER') {
+      await showNapkinCourierSendAnimation(
+        context,
+        recipientNickname: widget.bond.peerNickname,
+      );
+      if (!mounted) return;
       final pts = result.pointsAwarded > 0 ? ' (+${result.pointsAwarded} pts na plantinha!)' : '';
       widget.controller.switchToTab(
         2,

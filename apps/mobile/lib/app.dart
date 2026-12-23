@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/state/app_controller.dart';
 import 'core/theme/napkin_theme.dart';
+import 'core/widgets/napkin_courier_animations.dart';
 import 'features/bonds/bonds_tab.dart';
 import 'features/circle/circle_tab.dart';
 import 'features/notes/notes_tab.dart';
@@ -73,32 +74,45 @@ class _NapkinNoteAppState extends State<NapkinNoteApp> with WidgetsBindingObserv
       ProfileTab(controller: _controller),
     ];
 
-    return Scaffold(
-      body: SafeArea(child: IndexedStack(index: _controller.selectedTabIndex, children: pages)),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _controller.selectedTabIndex,
-        onDestinationSelected: (idx) => _controller.switchToTab(idx),
-        destinations: [
-          const NavigationDestination(icon: Icon(Icons.radar_outlined), label: 'Círculo'),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: _controller.circleNotes.isNotEmpty,
-              label: Text('${_controller.circleNotes.length}'),
-              child: const Icon(Icons.mail_outline_rounded),
-            ),
-            label: 'Recados',
+    return Stack(
+      children: [
+        Scaffold(
+          body: SafeArea(child: IndexedStack(index: _controller.selectedTabIndex, children: pages)),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _controller.selectedTabIndex,
+            onDestinationSelected: (idx) => _controller.switchToTab(idx),
+            destinations: [
+              const NavigationDestination(icon: Icon(Icons.radar_outlined), label: 'Círculo'),
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: _controller.circleNotes.isNotEmpty,
+                  label: Text('${_controller.circleNotes.length}'),
+                  child: const Icon(Icons.mail_outline_rounded),
+                ),
+                label: 'Recados',
+              ),
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: _controller.receivedBondInvites.isNotEmpty,
+                  label: Text('${_controller.receivedBondInvites.length}'),
+                  child: const Icon(Icons.local_florist_outlined),
+                ),
+                label: 'Laços',
+              ),
+              const NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Perfil'),
+            ],
           ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: _controller.receivedBondInvites.isNotEmpty,
-              label: Text('${_controller.receivedBondInvites.length}'),
-              child: const Icon(Icons.local_florist_outlined),
-            ),
-            label: 'Laços',
+        ),
+        if (_controller.pendingArrivalSenderNickname != null)
+          NapkinCourierArrivalOverlay(
+            senderNickname: _controller.pendingArrivalSenderNickname!,
+            onOpenNotes: () {
+              _controller.dismissArrivalAnimation();
+              _controller.switchToTab(1);
+            },
+            onDismiss: _controller.dismissArrivalAnimation,
           ),
-          const NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Perfil'),
-        ],
-      ),
+      ],
     );
   }
 }

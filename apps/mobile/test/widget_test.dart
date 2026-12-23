@@ -258,4 +258,74 @@ void main() {
     expect(find.text('Bia'), findsOneWidget);
     expect(find.text('Código de 6 caracteres'), findsOneWidget);
   });
+
+  testWidgets('ADR-011 e ADR-012: Gavetinha de Recadinhos (guardar/buscar) e animação de chegada da Nappi/Notty',
+      (tester) async {
+    _setPhoneViewport(tester);
+    final controller = NapkinAppController()
+      ..completeOnboarding(userNickname: 'Rui', avatar: AvatarChoice.nappi);
+
+    const bond = BondModel(
+      bondId: 'b-gav',
+      peerNickname: 'Mariana',
+      peerAvatar: AvatarChoice.mel,
+      bondType: BondType.romance,
+      romanceStage: RomanceStage.married,
+      lifecycleLabel: 'Celebração 30d',
+      isMutualFlirt: false,
+      peerRomanceCandidateCount: null,
+      progressBar: null,
+      celebrationSuggestions: [],
+      muted: false,
+    );
+    controller.bonds.add(bond);
+    controller.bondMessages['b-gav'] = const [
+      BondMessageModel(
+        messageId: 'm-gav-1',
+        fromSelf: false,
+        category: NoteCategory.romance,
+        body: 'Amo nosso café da manhã juntos todos os dias!',
+        sentLabel: 'hoje',
+      ),
+    ];
+
+    await tester.pumpWidget(NapkinNoteApp(controller: controller));
+    await tester.tap(find.text('Laços'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Abrir caderno de recadinhos'));
+    await tester.pumpAndSettle();
+
+    final saveBtn = find.text('Guardar na gavetinha');
+    await tester.ensureVisible(saveBtn);
+    await tester.tap(saveBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Na gavetinha'), findsOneWidget);
+
+    // Volta para Laços e abre a Gavetinha (1)
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gavetinha (1)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Amo nosso café da manhã juntos'), findsOneWidget);
+
+    // Busca por palavra na gavetinha
+    await tester.enterText(find.byType(TextField), 'café');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Amo nosso café da manhã juntos'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'inexistente');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Nenhum recadinho encontrado'), findsOneWidget);
+
+    // Volta e testa animação pitoresca de chegada de recadinho
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    controller.triggerArrivalAnimationPreview('Mariana');
+    await tester.pumpAndSettle();
+    expect(find.text('Abrir meu recadinho'), findsOneWidget);
+    await tester.tap(find.text('Abrir meu recadinho'));
+    await tester.pumpAndSettle();
+    expect(controller.selectedTabIndex, 1);
+  });
 }

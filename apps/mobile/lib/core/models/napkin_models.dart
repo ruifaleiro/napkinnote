@@ -168,6 +168,67 @@ class BondModel {
   final String? lastMessagePreview;
 }
 
+class SavedDrawerNoteModel {
+  const SavedDrawerNoteModel({
+    required this.messageId,
+    required this.bondId,
+    required this.peerNickname,
+    required this.peerAvatar,
+    required this.bondType,
+    required this.category,
+    required this.body,
+    required this.savedAtLabel,
+  });
+
+  final String messageId;
+  final String bondId;
+  final String peerNickname;
+  final AvatarChoice peerAvatar;
+  final BondType bondType;
+  final NoteCategory category;
+  final String body;
+  final String savedAtLabel;
+
+  Map<String, dynamic> toJson() => {
+        'messageId': messageId,
+        'bondId': bondId,
+        'peerNickname': peerNickname,
+        'peerAvatar': peerAvatar.name,
+        'bondType': bondType.name,
+        'category': category.name,
+        'body': body,
+        'savedAtLabel': savedAtLabel,
+      };
+
+  static SavedDrawerNoteModel? fromJson(Map<String, dynamic> map) {
+    final id = map['messageId'] as String?;
+    final body = map['body'] as String?;
+    if (id == null || id.isEmpty || body == null || body.isEmpty) return null;
+    final avatar = AvatarChoice.values.firstWhere(
+      (a) => a.name == (map['peerAvatar'] as String? ?? 'nappi'),
+      orElse: () => AvatarChoice.nappi,
+    );
+    final bondType = BondType.values.firstWhere(
+      (b) => b.name == (map['bondType'] as String? ?? 'friendship'),
+      orElse: () => BondType.friendship,
+    );
+    final category = NoteCategory.values.firstWhere(
+      (c) => c.name == (map['category'] as String? ?? 'friendship'),
+      orElse: () => NoteCategory.friendship,
+    );
+    return SavedDrawerNoteModel(
+      messageId: id,
+      bondId: (map['bondId'] as String?) ?? '',
+      peerNickname: (map['peerNickname'] as String?) ?? 'Participante',
+      peerAvatar: avatar,
+      bondType: bondType,
+      category: category,
+      body: body,
+      savedAtLabel: (map['savedAtLabel'] as String?) ?? 'Guardado na gavetinha',
+    );
+  }
+}
+
 class BondMessageModel {
   const BondMessageModel({
     required this.messageId,
