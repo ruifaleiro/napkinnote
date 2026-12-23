@@ -2,6 +2,16 @@ name: Napkin Note Mobile Test Builds (Android & iOS)
 
 on:
   workflow_dispatch:
+    inputs:
+      ios_runner:
+        description: 'GitHub hosted macOS runner label'
+        required: false
+        default: 'macos-15-intel'
+      build_android:
+        description: 'Build Android APK in this run'
+        required: false
+        type: boolean
+        default: true
   push:
     branches: [main]
     paths:
@@ -14,6 +24,7 @@ permissions:
 jobs:
   android-test-apk:
     name: Build Android Test APK (Debug + ARM64 Release)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_android != false }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -43,7 +54,7 @@ jobs:
 
   ios-test-ipa:
     name: Build iOS Test IPA (Release AOT Unsigned + Simulator)
-    runs-on: macos-latest
+    runs-on: ${{ inputs.ios_runner || 'macos-15-intel' }}
     defaults:
       run:
         working-directory: apps/mobile
