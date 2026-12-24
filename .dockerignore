@@ -1,0 +1,15 @@
+.git
+.github
+apps/mobile
+apps/admin
+compliance
+docs
+infra
+scripts
+node_modules
+*.apk
+*.ipa
+*.log
+.env
+.env.*
+!.env.example

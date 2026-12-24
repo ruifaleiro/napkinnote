@@ -6,15 +6,22 @@ import type {
   PairContactState,
   SendAuthorizationRecord,
 } from '../../domain/types.ts';
+import type { StorageSnapshotV1 } from '../file/durableStateStore.ts';
 import type { StoragePort } from '../../ports/repositories.ts';
 
 /**
- * Adaptador de armazenamento EM MEMÓRIA claramente identificado como simulado.
- * Usado para testes automatizados e execução local sem depender de Docker/PostgreSQL.
+ * Adaptador de armazenamento com suporte opcional a persistência durável em disco (`DurableStateStore`).
+ * Sem snapshot em disco: modo simulado em memória para testes rápidos.
+ * Com snapshot em disco (`durable: true`): preserva contas, bloqueios e convites entre reinícios.
  */
 export class InMemoryStorageAdapter implements StoragePort {
-  readonly adapterName = 'memory_storage_simulated';
-  readonly isSimulated = true;
+  readonly adapterName: string;
+  readonly isSimulated: boolean;
+
+  constructor(options?: { durable?: boolean }) {
+    this.isSimulated = !(options?.durable === true);
+    this.adapterName = options?.durable === true ? 'file_durable_storage' : 'memory_storage_simulated';
+  }
 
   private readonly accounts = new Map<string, AccountRecord>();
   private readonly sessions = new Map<string, CircleSessionRecord>();
@@ -145,5 +152,40 @@ export class InMemoryStorageAdapter implements StoragePort {
       }
     }
     return count;
+  }
+
+  /**
+   * Exporta apenas dados duráveis (contas, bloqueios, primeiro contato e convites).
+   * Sessões efêmeras do Círculo e autorizações BLE nunca são gravadas em disco.
+   */
+  exportSnapshot(): StorageSnapshotV1 {
+    return {
+      accounts: Array.from(this.accounts.values()).map((a) => ({
+        ...a,
+        interests: [...a.interests],
+      })),
+      blocks: Array.from(this.blocks.values()),
+      pairStates: Array.from(this.pairStates.values()).map((p) => ({ ...p })),
+      bondInvites: Array.from(this.bondInvites.values()).map((inv) => ({ ...inv })),
+    };
+  }
+
+  importSnapshot(snapshot: StorageSnapshotV1): void {
+    this.accounts.clear();
+    for (const acc of snapshot.accounts) {
+      this.accounts.set(acc.accountId, { ...acc, interests: [...acc.interests] });
+    }
+    this.blocks.clear();
+    for (const b of snapshot.blocks) {
+      this.blocks.add(b);
+    }
+    this.pairStates.clear();
+    for (const ps of snapshot.pairStates) {
+      this.pairStates.set(ps.pairKey, { ...ps });
+    }
+    this.bondInvites.clear();
+    for (const inv of snapshot.bondInvites) {
+      this.bondInvites.set(inv.inviteId, { ...inv });
+    }
   }
 }

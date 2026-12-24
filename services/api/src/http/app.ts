@@ -3,6 +3,7 @@ import {
   generateSigningKeyPair,
   type SigningKeyPair,
 } from '../../../../packages/ble-protocol/src/crypto.ts';
+import { DurableStateStore } from '../adapters/file/durableStateStore.ts';
 import { InMemoryPresenceAdapter } from '../adapters/memory/inMemoryPresence.ts';
 import { InMemoryStorageAdapter } from '../adapters/memory/inMemoryStorage.ts';
 import { TamperEvidentAuditLog } from '../domain/audit.ts';
@@ -46,6 +47,7 @@ export interface ApiRuntime {
   config: AppConfig;
   signingKeys: SigningKeyPair;
   setAcceptingNewCircleEntries: (accepting: boolean) => void;
+  flushState: () => void;
 }
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -126,10 +128,18 @@ export function createNapkinNoteApi(options?: {
   signingKeys?: SigningKeyPair;
   audit?: TamperEvidentAuditLog;
   isProduction?: boolean;
+  stateFilePath?: string;
 }): ApiRuntime {
   const config: AppConfig = { ...DEFAULT_APP_CONFIG, ...(options?.config ?? {}) };
   const clock = options?.clock ?? new SystemClock();
-  const storage = options?.storage ?? new InMemoryStorageAdapter();
+  const durableStore = options?.stateFilePath ? new DurableStateStore(options.stateFilePath) : null;
+  const inMemoryStorage =
+    options?.storage instanceof InMemoryStorageAdapter
+      ? options.storage
+      : !options?.storage
+        ? new InMemoryStorageAdapter({ durable: durableStore !== null })
+        : null;
+  const storage: StoragePort = options?.storage ?? inMemoryStorage!;
   const presence = options?.presence ?? new InMemoryPresenceAdapter(config.presenceStaleToleranceMs);
   const moderation = options?.moderation ?? new HybridLocalModerationProvider();
   const signingKeys = options?.signingKeys ?? generateSigningKeyPair('ed25519-local-slice1');
@@ -191,13 +201,40 @@ export function createNapkinNoteApi(options?: {
     audit,
   });
 
+  const flushState = (): void => {
+    if (!durableStore || !inMemoryStorage) return;
+    durableStore.save({
+      storage: inMemoryStorage.exportSnapshot(),
+      bonds: bondsService.exportSnapshot(),
+    });
+  };
+
+  if (durableStore && inMemoryStorage) {
+    const restored = durableStore.load();
+    if (restored) {
+      inMemoryStorage.importSnapshot(restored.storage);
+      bondsService.importSnapshot(restored.bonds);
+    }
+  }
+
   const server = createServer(async (req, res) => {
+    const method = req.method ?? 'GET';
+    if (durableStore && (method === 'POST' || method === 'PATCH' || method === 'PUT' || method === 'DELETE')) {
+      res.on('finish', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          try {
+            flushState();
+          } catch {
+            // Falha de flush não derruba processo; será retentada na próxima mutação/shutdown
+          }
+        }
+      });
+    }
     try {
-      const method = req.method ?? 'GET';
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
       const path = url.pathname;
 
-      if (method === 'GET' && path === '/v1/health') {
+      if (method === 'GET' && (path === '/v1/health' || path === '/healthz')) {
         sendJson(res, 200, {
           status: 'ok',
           region: config.region,
@@ -787,5 +824,6 @@ export function createNapkinNoteApi(options?: {
     setAcceptingNewCircleEntries: (accepting: boolean) => {
       acceptingNewCircleEntries = accepting;
     },
+    flushState,
   };
 }

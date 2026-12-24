@@ -105,12 +105,19 @@ class CircleAuthorizeResult {
   final String? errorMessage;
 }
 
+/// URL padrão da API injetável em tempo de build (`--dart-define=NAPKIN_API_BASE_URL=https://...`).
+/// Em testes locais no Wi-Fi de casa, mantém o fallback local; na Oracle Cloud, basta apontar para HTTPS.
+const String kDefaultNapkinApiBaseUrl = String.fromEnvironment(
+  'NAPKIN_API_BASE_URL',
+  defaultValue: 'http://192.168.1.3:3000',
+);
+
 /// Cliente HTTP minimalista usando apenas `dart:io` (zero SDKs de rastreamento ou analytics).
 class NapkinApiClient {
   NapkinApiClient({
-    this.baseUrl = 'http://192.168.1.3:3000',
+    this.baseUrl = kDefaultNapkinApiBaseUrl,
     this.bearerToken,
-    this.timeout = const Duration(seconds: 6),
+    this.timeout = const Duration(seconds: 8),
   });
 
   String baseUrl;

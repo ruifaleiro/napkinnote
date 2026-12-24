@@ -251,7 +251,7 @@ class _ServerDiagnosticsScreenState extends State<ServerDiagnosticsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Para testar com o servidor local via USB no Android, execute `adb reverse tcp:3000 tcp:3000` e use `http://127.0.0.1:3000`.',
+              'Cole aqui a URL HTTPS do servidor (ex.: https://129-148-x-y.sslip.io na Oracle Cloud) ou o endereço local do Wi-Fi (ex.: http://192.168.1.3:3000). A escolha fica salva neste aparelho.',
               style: TextStyle(color: NapkinTheme.textMuted),
             ),
             const SizedBox(height: 16),

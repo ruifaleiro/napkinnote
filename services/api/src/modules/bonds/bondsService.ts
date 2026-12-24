@@ -17,6 +17,7 @@ import {
   type BusinessRulesConfig,
   type NoteCategory,
 } from '../rules/rulesEngine.ts';
+import type { BondsSnapshotV1 } from '../../adapters/file/durableStateStore.ts';
 import type { ClockPort, StoragePort } from '../../ports/repositories.ts';
 
 export type BondType = 'CASUAL' | 'FRIENDSHIP' | 'ROMANCE';
@@ -1652,5 +1653,77 @@ export class BondsService {
 
   getUnbondedTombstones(): ReadonlySet<string> {
     return this.unbondedTombstones;
+  }
+
+  exportSnapshot(): BondsSnapshotV1 {
+    const messagesByBondId: Record<string, BondMessageRecord[]> = {};
+    for (const [bondId, msgs] of this.messagesByBondId.entries()) {
+      messagesByBondId[bondId] = msgs.map((m) => ({ ...m }));
+    }
+    const reactionsByMessageId: Record<string, string[]> = {};
+    for (const [msgId, set] of this.reactionsByMessageId.entries()) {
+      reactionsByMessageId[msgId] = Array.from(set.values());
+    }
+    const activeRomanceBondByAccount: Record<string, string> = {};
+    for (const [accId, bondId] of this.activeRomanceBondByAccount.entries()) {
+      activeRomanceBondByAccount[accId] = bondId;
+    }
+    const careProgressByAccount: Record<string, AccountCareProgress> = {};
+    for (const [accId, care] of this.careProgressByAccount.entries()) {
+      careProgressByAccount[accId] = { ...care };
+    }
+    return {
+      bonds: Array.from(this.bondsById.values()).map((b) => this.cloneBond(b)),
+      messagesByBondId,
+      reactionsByMessageId,
+      activeRomanceBondByAccount,
+      careProgressByAccount,
+      unbondedTombstones: Array.from(this.unbondedTombstones.values()),
+      inviteRecords: Array.from(this.inviteRecordsById.values()).map((inv) => ({ ...inv })),
+      ephemeralInviteCodes: Array.from(this.ephemeralInviteCodes.values()).map((c) => ({ ...c })),
+    };
+  }
+
+  importSnapshot(snapshot: BondsSnapshotV1): void {
+    this.bondsById.clear();
+    this.bondIdByPairKey.clear();
+    for (const b of snapshot.bonds) {
+      const cloned = this.cloneBond(b);
+      this.bondsById.set(cloned.bondId, cloned);
+      if (cloned.status === 'ACTIVE') {
+        this.bondIdByPairKey.set(cloned.pairKey, cloned.bondId);
+      }
+    }
+    this.messagesByBondId.clear();
+    for (const [bondId, msgs] of Object.entries(snapshot.messagesByBondId)) {
+      this.messagesByBondId.set(
+        bondId,
+        msgs.map((m) => ({ ...m })),
+      );
+    }
+    this.reactionsByMessageId.clear();
+    for (const [msgId, list] of Object.entries(snapshot.reactionsByMessageId)) {
+      this.reactionsByMessageId.set(msgId, new Set(list));
+    }
+    this.activeRomanceBondByAccount.clear();
+    for (const [accId, bondId] of Object.entries(snapshot.activeRomanceBondByAccount)) {
+      this.activeRomanceBondByAccount.set(accId, bondId);
+    }
+    this.careProgressByAccount.clear();
+    for (const [accId, care] of Object.entries(snapshot.careProgressByAccount)) {
+      this.careProgressByAccount.set(accId, { ...care });
+    }
+    this.unbondedTombstones.clear();
+    for (const id of snapshot.unbondedTombstones) {
+      this.unbondedTombstones.add(id);
+    }
+    this.inviteRecordsById.clear();
+    for (const inv of snapshot.inviteRecords) {
+      this.inviteRecordsById.set(inv.inviteId, { ...inv });
+    }
+    this.ephemeralInviteCodes.clear();
+    for (const c of snapshot.ephemeralInviteCodes) {
+      this.ephemeralInviteCodes.set(c.code, { ...c });
+    }
   }
 }

@@ -12,6 +12,10 @@ on:
         required: false
         type: boolean
         default: true
+      api_base_url:
+        description: 'Optional HTTPS API base URL baked into builds (e.g. https://129-148-x-y.sslip.io)'
+        required: false
+        default: ''
   push:
     branches: [main]
     paths:
@@ -41,8 +45,14 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build apk --debug
-      - run: flutter build apk --release --target-platform android-arm64
+      - name: Build Android Debug + ARM64 Release APK
+        run: |
+          DART_DEFINES=""
+          if [ -n "${{ inputs.api_base_url }}" ]; then
+            DART_DEFINES="--dart-define=NAPKIN_API_BASE_URL=${{ inputs.api_base_url }}"
+          fi
+          flutter build apk --debug $DART_DEFINES
+          flutter build apk --release --target-platform android-arm64 $DART_DEFINES
       - uses: actions/upload-artifact@v4
         with:
           name: napkin-note-android-debug-apk
@@ -67,7 +77,12 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - name: Build iOS Device AOT sem assinatura (necessário para rodar standalone no iPhone)
-        run: flutter build ios --release --no-codesign
+        run: |
+          DART_DEFINES=""
+          if [ -n "${{ inputs.api_base_url }}" ]; then
+            DART_DEFINES="--dart-define=NAPKIN_API_BASE_URL=${{ inputs.api_base_url }}"
+          fi
+          flutter build ios --release --no-codesign $DART_DEFINES
       - name: Empacotar Payload/Runner.app em NapkinNote-ios-unsigned.ipa
         run: |
           rm -rf build/ipa build/NapkinNote-ios-unsigned.ipa

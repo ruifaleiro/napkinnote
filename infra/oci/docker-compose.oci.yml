@@ -1,0 +1,102 @@
+# Napkin Note — Stack Beta Fechado para Oracle Cloud Always Free (São Paulo sa-saopaulo-1)
+# Compatível com ARM64 (Ampere A1 Flex) e AMD64 (E2.1.Micro)
+#
+# Subir stack principal (API + HTTPS automático Caddy):
+#   docker compose -f infra/oci/docker-compose.oci.yml --env-file infra/oci/.env up -d --build
+#
+# Opcional: subir também PostgreSQL 16 + Redis 7 (preparação Etapa 3+):
+#   docker compose -f infra/oci/docker-compose.oci.yml --env-file infra/oci/.env --profile sql-ready up -d --build
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    container_name: napkin-note-api
+    restart: unless-stopped
+    environment:
+      API_HOST: 0.0.0.0
+      API_PORT: 3000
+      APP_REGION: ${APP_REGION:-BR-SP}
+      NODE_ENV: ${NODE_ENV:-staging}
+      NAPKIN_STATE_FILE: /data/napkin-state.json
+      SEED_DEV_ACCOUNTS: ${SEED_DEV_ACCOUNTS:-false}
+      DATING_MODE_ENABLED: ${DATING_MODE_ENABLED:-false}
+    volumes:
+      - napkin_api_data:/data
+    networks:
+      - napkin_internal
+    expose:
+      - "3000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: napkin-note-caddy
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      NAPKIN_DOMAIN: ${NAPKIN_DOMAIN:?Defina NAPKIN_DOMAIN no infra/oci/.env (ex: 129-148-x-y.sslip.io ou api.napkinnote.com.br)}
+      CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - napkin_internal
+    security_opt:
+      - no-new-privileges:true
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["sql-ready"]
+    container_name: napkin-note-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-napkin_note}
+      POSTGRES_USER: ${POSTGRES_USER:-napkin_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_before_enabling_sql_profile}
+    volumes:
+      - napkin_pg_data:/var/lib/postgresql/data
+      - ../../db/migrations/0001_initial_schema.sql:/docker-entrypoint-initdb.d/0001_initial_schema.sql:ro
+      - ../../db/migrations/0002_bonds_lifecycle_and_garden.sql:/docker-entrypoint-initdb.d/0002_bonds_lifecycle_and_garden.sql:ro
+    networks:
+      - napkin_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-napkin_app} -d ${POSTGRES_DB:-napkin_note}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["sql-ready"]
+    container_name: napkin-note-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks:
+      - napkin_internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  napkin_api_data:
+  caddy_data:
+  caddy_config:
+  napkin_pg_data:
+
+networks:
+  napkin_internal:
+    driver: bridge
